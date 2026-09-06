@@ -21,4 +21,5 @@
     <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
   </ItemGroup>
 
+<ItemGroup><Compile Include="../serviceApp.Shared/MealPlanningContracts.cs" Link="MealPlanning/Contracts.cs" /></ItemGroup>
 </Project>

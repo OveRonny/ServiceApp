@@ -1,4 +1,4 @@
-﻿using serviceApp.Server.Features.Tmdb.TmdHelpers;
+using serviceApp.Server.Features.Tmdb.TmdHelpers;
 using System.Security.Claims;
 
 namespace serviceApp.Server.Features.Tmdb.Movies;
@@ -197,7 +197,7 @@ public static class GetMovieDetails
             app.MapGet("/api/tmdb/movie/{tmdbId}", async (ISender sender, int tmdbId, CancellationToken ct) =>
             {
                 var result = await sender.Send(new Query(tmdbId), ct);
-                return result.Failure ? Results.BadRequest(result.Error) : Results.Ok(result.Value);
+                return result.Failure ? Results.NotFound(result.Error) : Results.Ok(result.Value);
             })
             .RequireAuthorization();
         }

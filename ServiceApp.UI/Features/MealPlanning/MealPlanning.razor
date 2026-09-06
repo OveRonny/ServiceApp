@@ -1,0 +1,237 @@
+@page "/food-recipes"
+@page "/food-meal-plan"
+@attribute [Authorize]
+@using Progorb.MealPlanning
+@using ServiceApp.UI.Features.FoodStorage.Models
+@using ServiceApp.UI.Features.FoodStorage.Services
+@inject MealPlanningService Meals
+@inject IFoodStorageService Food
+@inject NavigationManager Navigation
+
+<PageTitle>Oppskrifter og matplan</PageTitle>
+<div class="container-xxl page-section mt-3 meal-page">
+    <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div><h1>Matretter og matplan</h1><p class="text-muted mb-0">Familiens oppskrifter, med oversikt over hva dere har hjemme.</p></div>
+        <a class="btn btn-outline-secondary" href="/food-storage">Til matlageret</a>
+    </header>
+    <div class="d-flex gap-2 mb-4">
+        <a class="btn @(!IsPlan ? "btn-primary" : "btn-outline-primary")" href="/food-recipes">Oppskrifter</a>
+        <a class="btn @(IsPlan ? "btn-primary" : "btn-outline-primary")" href="/food-meal-plan">Matplan og innkjøp</a>
+        <button class="btn btn-outline-secondary" disabled="@busy" @onclick="Reload">Oppdater lagerstatus</button>
+    </div>
+    @if (error != null) { <div class="alert alert-danger" role="alert">@error</div> }
+    @if (notice != null) { <div class="alert alert-success" role="status">@notice</div> }
+    @if (loading) { <p>Laster oppskrifter og matlager…</p> }
+    else if (!loaded) { <button class="btn btn-primary" @onclick="Reload">Prøv igjen</button> }
+    else if (!IsPlan)
+    {
+        <div class="d-flex gap-2 mb-3">
+            <input class="form-control" aria-label="Søk etter matrett" placeholder="Søk etter matrett…" @bind="search" @bind:event="oninput" />
+            <button class="btn btn-success text-nowrap" @onclick="NewRecipe" disabled="@busy">Ny oppskrift</button>
+        </div>
+        @if (editor != null)
+        {
+            <section class="card mb-4"><div class="card-body">
+                <h2 class="h4">@(editingId.HasValue ? "Rediger oppskrift" : "Ny oppskrift")</h2>
+                <EditForm Model="editor" OnValidSubmit="SaveRecipe">
+                    <fieldset disabled="@busy">
+                        <label class="form-label" for="recipe-name">Navn på matrett *</label>
+                        <InputText id="recipe-name" class="form-control mb-3" @bind-Value="editor.Name" maxlength="200" />
+                        <label class="form-label" for="recipe-description">Kort beskrivelse</label>
+                        <InputText id="recipe-description" class="form-control mb-3" @bind-Value="editor.Description" maxlength="2000" />
+                        <div class="row mb-3">
+                            <div class="col"><label for="recipe-servings">Porsjoner *</label><InputNumber id="recipe-servings" class="form-control" @bind-Value="editor.Servings" min="1" max="100" /></div>
+                            <div class="col"><label for="recipe-minutes">Tid i minutter</label><InputNumber id="recipe-minutes" class="form-control" @bind-Value="editor.Minutes" min="1" max="10000" /></div>
+                        </div>
+                        <h3 class="h5">Ingredienser</h3>
+                        <p class="small text-muted">Koble hver ingrediens til en matvare for å sammenligne med lageret. Bruk samme enhet, eller g/kg og ml/dl/l. Antall pakker omregnes ikke til gram.</p>
+                        @foreach (var ingredient in editor.Ingredients)
+                        {
+                            <div class="ingredient-row" @key="ingredient">
+                                <div><label>Matvare i lageret</label>
+                                    <select class="form-select" value="@ingredient.ProductId" @onchange="e => LinkIngredient(ingredient, e)">
+                                        <option value="">Ikke koblet / egen ingrediens</option>
+                                        @if (ingredient.ProductId.HasValue && !stock.Any(s => s.Product.Id == ingredient.ProductId))
+                                        { <option value="@ingredient.ProductId">@ingredient.Name (ikke på lager nå)</option> }
+                                        @foreach (var item in stock.OrderBy(s => s.Product.Name))
+                                        { <option value="@item.Product.Id">@item.Product.Name — @item.Quantity @item.Unit</option> }
+                                    </select>
+                                </div>
+                                <div><label>Ingrediens *</label><InputText class="form-control" aria-label="Ingrediensnavn" @bind-Value="ingredient.Name" maxlength="300" /></div>
+                                <div><label>Mengde *</label><InputNumber class="form-control" aria-label="Ingrediensmengde" @bind-Value="ingredient.Quantity" min="0.001" step="0.001" /></div>
+                                <div><label>Enhet *</label><InputText class="form-control" aria-label="Ingrediensenhet" @bind-Value="ingredient.Unit" maxlength="40" /></div>
+                                <button type="button" class="btn btn-outline-danger" @onclick="() => editor.Ingredients.Remove(ingredient)">Fjern</button>
+                            </div>
+                        }
+                        <button type="button" class="btn btn-outline-primary my-3" disabled="@(editor.Ingredients.Count >= 100)" @onclick="() => editor.Ingredients.Add(new())">Legg til ingrediens</button>
+                        <div><label for="recipe-instructions">Fremgangsmåte</label><InputTextArea id="recipe-instructions" class="form-control mb-3" @bind-Value="editor.Instructions" rows="7" maxlength="20000" /></div>
+                        <button class="btn btn-primary" type="submit">@(busy ? "Lagrer…" : "Lagre oppskrift")</button>
+                        <button class="btn btn-outline-secondary ms-2" type="button" @onclick="() => editor = null">Avbryt</button>
+                    </fieldset>
+                </EditForm>
+            </div></section>
+        }
+        @if (recipes.Count == 0) { <div class="card card-body">Ingen oppskrifter ennå. Legg til en matrett og ingrediensene dere trenger.</div> }
+        <div class="recipe-grid">
+            @foreach (var recipe in recipes.Where(r => r.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)))
+            {
+                var availability = Availability(recipe, recipe.Servings);
+                <article class="card"><div class="card-body">
+                    <h2 class="h4">@recipe.Name</h2><p>@recipe.Description</p>
+                    <p class="text-muted">@recipe.Servings porsjoner @(recipe.Minutes.HasValue ? $"· {recipe.Minutes} min" : "")</p>
+                    <p class="@(availability.All(a => a.Missing == 0) ? "text-success" : "text-warning")">@(availability.All(a => a.Missing == 0) ? "Har ingrediensene på lager" : $"Mangler {availability.Count(a => a.Missing > 0)} ingrediens(er)")</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-primary" @onclick="() => ViewRecipe(recipe)">Se oppskrift</button>
+                        <button class="btn btn-outline-primary" @onclick="() => EditRecipe(recipe)">Rediger</button>
+                        <button class="btn btn-outline-success" @onclick="() => PlanRecipe(recipe)">Planlegg</button>
+                    </div>
+                </div></article>
+            }
+        </div>
+        @if (selected != null)
+        {
+            <section class="card mt-4" @ref="detailsSection" tabindex="-1"><div class="card-body">
+                <div class="d-flex justify-content-between"><h2>@selected.Name</h2><button class="btn btn-outline-secondary" @onclick="() => selected = null">Lukk</button></div>
+                <label for="view-portions">Vis ingredienser for antall porsjoner</label>
+                <InputNumber id="view-portions" class="form-control portions mb-3" @bind-Value="viewServings" min="1" max="100" />
+                <AvailabilityTable Items="Availability(selected, Math.Clamp(viewServings, 1, 100))" />
+                <h3 class="h5">Fremgangsmåte</h3><p class="instructions">@(string.IsNullOrWhiteSpace(selected.Instructions) ? "Ingen fremgangsmåte lagt inn." : selected.Instructions)</p>
+                <button class="btn btn-outline-danger" disabled="@busy" @onclick="() => deletingRecipe = selected.Id">Slett oppskrift</button>
+                @if (deletingRecipe == selected.Id)
+                {
+                    <div class="alert alert-warning mt-3">Slette @selected.Name?
+                        <button class="btn btn-danger ms-2" disabled="@busy" @onclick="DeleteRecipe">Ja, slett</button>
+                        <button class="btn btn-secondary ms-2" @onclick="() => deletingRecipe = null">Avbryt</button>
+                    </div>
+                }
+            </div></section>
+        }
+    }
+    else
+    {
+        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+            <button class="btn btn-outline-primary" disabled="@busy" @onclick="() => ChangeWeek(-7)">← Forrige uke</button>
+            <h2 class="h4 mb-0">@weekStart.ToString("dd.MM") – @weekStart.AddDays(6).ToString("dd.MM.yyyy")</h2>
+            <button class="btn btn-outline-primary" disabled="@busy" @onclick="() => ChangeWeek(7)">Neste uke →</button>
+        </div>
+        <section class="card card-body mb-4">
+            <h3 class="h5">@(editingMeal.HasValue ? "Endre måltid" : "Legg til måltid")</h3>
+            @if (recipes.Count == 0) { <p>Legg til en <a href="/food-recipes">oppskrift</a> først.</p> }
+            else
+            {
+                <EditForm Model="mealInput" OnValidSubmit="SaveMeal">
+                    <fieldset disabled="@busy" class="meal-form">
+                        <div><label for="meal-recipe">Matrett</label><InputSelect id="meal-recipe" class="form-select" @bind-Value="mealInput.RecipeId"><option value="0">Velg matrett</option>@foreach (var r in recipes) { <option value="@r.Id">@r.Name</option> }</InputSelect></div>
+                        <div><label for="meal-date">Dato</label><InputDate id="meal-date" class="form-control" @bind-Value="mealInput.Date" /></div>
+                        <div><label for="meal-type">Måltid</label><InputSelect id="meal-type" class="form-select" @bind-Value="mealInput.Meal">@foreach (var m in mealNames) { <option>@m</option> }</InputSelect></div>
+                        <div><label for="meal-portions">Porsjoner</label><InputNumber id="meal-portions" class="form-control" @bind-Value="mealInput.Servings" min="1" max="100" /></div>
+                        <button type="submit" class="btn btn-primary">Lagre måltid</button>
+                        @if (editingMeal.HasValue) { <button type="button" class="btn btn-secondary" @onclick="ResetMeal">Avbryt</button> }
+                    </fieldset>
+                </EditForm>
+            }
+        </section>
+        <div class="week-grid">
+            @for (var d = 0; d < 7; d++)
+            {
+                var day = weekStart.AddDays(d);
+                <section class="card"><div class="card-body"><h3 class="h6">@day.ToString("dddd dd.MM")</h3>
+                @foreach (var meal in plan.Where(m => m.Date == day).OrderBy(m => Array.IndexOf(mealNames, m.Meal)))
+                {
+                    <div class="planned-meal"><strong>@meal.Meal</strong><p class="mb-1">@meal.RecipeName</p><small>@meal.Servings porsjoner</small>
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenPlannedRecipe(meal.RecipeId)">Oppskrift</button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => EditMeal(meal)">Endre</button>
+                            <button class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => DeleteMeal(meal.Id)">Fjern</button>
+                        </div>
+                    </div>
+                }
+                @if (!plan.Any(m => m.Date == day)) { <p class="text-muted small">Ingen måltider planlagt</p> }
+                </div></section>
+            }
+        </div>
+        <section class="card mt-4"><div class="card-body">
+            <h2 class="h4">Dette trenger dere til ukas matplan</h2>
+            <p class="text-muted">Alle måltider er summert før lageret trekkes fra. Lagerstatusen er et øyeblikksbilde; planlegging reserverer eller trekker ikke varer fra lageret.</p>
+            @if (plan.Count == 0) { <p>Legg til måltider for å se behov og manglende varer.</p> }
+            else { <AvailabilityTable Items="PlanAvailability" /> }
+            <a class="btn btn-outline-primary" href="/food-shopping-list">Åpne handlelister</a>
+        </div></section>
+    }
+</div>
+
+@code {
+    private bool IsPlan => Navigation.Uri.Split('?')[0].EndsWith("/food-meal-plan");
+    private bool loading = true, loaded, busy;
+    private string? error, notice;
+    private string search = "";
+    private List<RecipeDto> recipes = new();
+    private IReadOnlyList<FoodStockItemModel> stock = Array.Empty<FoodStockItemModel>();
+    private List<MealDto> plan = new();
+    private RecipeInput? editor;
+    private int? editingId, editingMeal, deletingRecipe;
+    private RecipeDto? selected;
+    private int viewServings = 4;
+    private MealInput mealInput = new();
+    private DateOnly weekStart = Monday(DateOnly.FromDateTime(DateTime.Today));
+    private static readonly string[] mealNames = ["Frokost", "Lunsj", "Middag", "Kveldsmat"];
+    private ElementReference detailsSection;
+    private bool focusDetails;
+    private static DateOnly Monday(DateOnly date) => date.AddDays(-((int)date.DayOfWeek + 6) % 7);
+    private IEnumerable<StockAmount> Inventory => stock.Select(s => new StockAmount(s.Product.Id, s.Product.Name, s.Quantity, s.Unit));
+    private List<IngredientAvailability> Availability(RecipeDto recipe, int servings) => MealStockCalculator.Calculate(MealStockCalculator.ForRecipe(recipe, servings), Inventory);
+    private List<IngredientAvailability> PlanAvailability => MealStockCalculator.Calculate(plan.SelectMany(m =>
+        recipes.Where(r => r.Id == m.RecipeId).SelectMany(r => MealStockCalculator.ForRecipe(r, m.Servings))), Inventory);
+
+    protected override Task OnInitializedAsync() => Reload();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusDetails && selected != null && !IsPlan) { focusDetails = false; await detailsSection.FocusAsync(); }
+    }
+    private async Task Reload()
+    {
+        loading = true; error = null;
+        try { await LoadData(); loaded = true; }
+        catch { error = "Kunne ikke hente oppskrifter og lager. Kontroller innlogging og at serveren er oppdatert."; }
+        finally { loading = false; }
+    }
+    private async Task LoadData()
+    {
+        var recipeTask = Meals.Recipes(); var stockTask = Food.GetStockAsync(); var planTask = Meals.Plan(weekStart, weekStart.AddDays(6));
+        await Task.WhenAll(recipeTask, stockTask, planTask);
+        recipes = await recipeTask; stock = await stockTask; plan = await planTask;
+        if (selected != null) selected = recipes.FirstOrDefault(r => r.Id == selected.Id);
+    }
+    private async Task Run(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true; error = null; notice = null;
+        try { await action(); }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        catch { error = "Handlingen kunne ikke fullføres. Kontroller forbindelsen og oppdater siden."; }
+        finally { busy = false; }
+    }
+    private void NewRecipe() { editor = new() { Ingredients = [new()] }; editingId = null; selected = null; notice = null; }
+    private void EditRecipe(RecipeDto r)
+    {
+        editingId = r.Id;
+        editor = new() { Name = r.Name, Description = r.Description, Instructions = r.Instructions, Servings = r.Servings, Minutes = r.Minutes,
+            Ingredients = r.Ingredients.Select(i => new IngredientInput { ProductId = i.ProductId, Name = i.Name, Quantity = i.Quantity, Unit = i.Unit }).ToList() };
+    }
+    private void LinkIngredient(IngredientInput ingredient, ChangeEventArgs e)
+    {
+        ingredient.ProductId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        var item = stock.FirstOrDefault(s => s.Product.Id == ingredient.ProductId);
+        if (item != null) { ingredient.Name = item.Product.Name; ingredient.Unit = item.Unit; }
+    }
+    private Task SaveRecipe() => Run(async () => { await Meals.SaveRecipe(editingId, editor!); editor = null; await LoadData(); notice = "Oppskriften er lagret."; });
+    private void ViewRecipe(RecipeDto recipe) { selected = recipe; viewServings = recipe.Servings; deletingRecipe = null; focusDetails = true; }
+    private Task DeleteRecipe() => Run(async () => { await Meals.Delete("recipes", deletingRecipe!.Value); selected = null; deletingRecipe = null; await LoadData(); notice = "Oppskriften er slettet."; });
+    private void PlanRecipe(RecipeDto recipe) { mealInput = new() { RecipeId = recipe.Id, Servings = recipe.Servings, Date = weekStart }; editingMeal = null; Navigation.NavigateTo("/food-meal-plan"); }
+    private void OpenPlannedRecipe(int id) { var recipe = recipes.FirstOrDefault(r => r.Id == id); if (recipe != null) { ViewRecipe(recipe); Navigation.NavigateTo("/food-recipes"); } }
+    private Task ChangeWeek(int days) => Run(async () => { var next = weekStart.AddDays(days); var nextPlan = await Meals.Plan(next, next.AddDays(6)); weekStart = next; plan = nextPlan; });
+    private void EditMeal(MealDto meal) { editingMeal = meal.Id; mealInput = new() { RecipeId = meal.RecipeId, Date = meal.Date, Meal = meal.Meal, Servings = meal.Servings }; }
+    private void ResetMeal() { editingMeal = null; mealInput = new() { Date = weekStart }; }
+    private Task SaveMeal() => Run(async () => { await Meals.SaveMeal(editingMeal, mealInput); weekStart = Monday(mealInput.Date); ResetMeal(); await LoadData(); notice = "Måltidet er lagt i matplanen."; });
+    private Task DeleteMeal(int id) => Run(async () => { await Meals.Delete("plan", id); if (editingMeal == id) ResetMeal(); await LoadData(); });
+}

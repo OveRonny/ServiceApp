@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Forms;
 using ServiceApp.UI.Models;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -80,7 +80,7 @@ public class ServiceRecordService(IHttpClientFactory clients) : IServiceRecordSe
         return result.IsSuccessStatusCode;
     }
 
-    public async Task<bool> CreateServiceRecordWithImageAsync(ServiceRecordModel record, IBrowserFile? file, CancellationToken ct = default)
+    public async Task<bool> CreateServiceRecordWithImageAsync(ServiceRecordModel record, IReadOnlyList<IBrowserFile> files, CancellationToken ct = default)
     {
         var http = ApiAuthed();
         using var content = new MultipartFormDataContent();
@@ -90,13 +90,13 @@ public class ServiceRecordService(IHttpClientFactory clients) : IServiceRecordSe
         content.Add(new StringContent(recordJson, Encoding.UTF8, "application/json"), "command");
 
         // Add the image file if present
-        if (file != null)
+        foreach (var file in files)
         {
             var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
             content.Add(new StreamContent(stream)
             {
                 Headers = { ContentType = new MediaTypeHeaderValue(file.ContentType) }
-            }, "file", file.Name);
+            }, "files", file.Name);
         }
 
         var resp = await http.PostAsync("/api/service-record/with-image", content, ct);
@@ -109,17 +109,17 @@ public class ServiceRecordService(IHttpClientFactory clients) : IServiceRecordSe
         return await http.GetFromJsonAsync<List<int>>($"/api/service-record/{serviceRecordId}/images", ct);
     }
 
-    public async Task<bool> UpdateServiceRecordWithImageAsync(ServiceRecordModel record, IBrowserFile? file)
+    public async Task<bool> UpdateServiceRecordWithImageAsync(ServiceRecordModel record, IReadOnlyList<IBrowserFile> files)
     {
         var http = ApiAuthed();
         using var content = new MultipartFormDataContent();
         var json = JsonSerializer.Serialize(record);
         content.Add(new StringContent(json, Encoding.UTF8, "application/json"), "command");
 
-        if (file != null)
+        foreach (var file in files)
         {
-            var stream = file.OpenReadStream();
-            content.Add(new StreamContent(stream), "file", file.Name);
+            var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            content.Add(new StreamContent(stream) { Headers = { ContentType = new MediaTypeHeaderValue(file.ContentType) } }, "files", file.Name);
         }
 
         var response = await http.PostAsync("/api/service-record/update-with-image", content);

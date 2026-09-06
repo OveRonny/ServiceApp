@@ -8,6 +8,7 @@
     <div class="movies-header">
         <div>
             <h1 class="movies-title">📋 Ikke sette serier</h1>
+            <a class="btn btn-outline-primary" href="/manual-media/tv">Legg til eget innhold</a>
             <p class="movies-subtitle">@_total serie@(_total == 1 ? "" : "r") i watchlisten</p>
         </div>
     </div>
@@ -39,7 +40,7 @@
         <div class="movies-grid">
             @foreach (var serie in _series)
             {
-                <NavLink class="movie-card" href="@($"/tv-serie-details/{serie.TmdbId}")" aria-label="@serie.Title">
+                <NavLink class="movie-card" href="@($"/tv-serie-details/{serie.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}")" aria-label="@serie.Title">
                     <div class="movie-poster-wrap">
                         <img class="movie-poster" src="@serie.PosterUrl" alt="@serie.Title" />
                         <div class="movie-poster-overlay">

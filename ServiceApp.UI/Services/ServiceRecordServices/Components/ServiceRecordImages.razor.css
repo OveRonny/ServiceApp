@@ -115,3 +115,10 @@
 .sri-lightbox-close:hover {
     background: rgba(255, 255, 255, 0.25);
 }
+.sri-thumbnail { padding: 0; background: none; border: 0; border-radius: 10px; }
+.sri-thumbnail:focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
+.sri-lightbox-inner { width: 96vw; height: 96dvh; max-width: 96vw; max-height: 96dvh; }
+.sri-lightbox-close { top: 0; right: 0; z-index: 1; }
+.sri-lightbox-img { max-width: 94vw; max-height: 80dvh; }
+.sri-lightbox-navigation { position: absolute; bottom: 0; display: flex; gap: 1.5rem; align-items: center; color: white; }
+.sri-lightbox-navigation button { padding: .5rem 1rem; border: 1px solid #94a3b8; border-radius: 8px; background: #172033; color: white; }

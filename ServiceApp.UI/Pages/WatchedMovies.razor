@@ -1,4 +1,4 @@
-﻿@page "/watched-movies"
+@page "/watched-movies"
 @using ServiceApp.UI.Services.GenreServices
 @inject IMovieService MovieService
 @inject IGenreService GenreService
@@ -10,6 +10,7 @@
     <div class="movies-header">
         <div>
             <h1 class="movies-title">🎬 Sette filmer</h1>
+            <a class="btn btn-outline-primary" href="/manual-media/movie">Legg til eget innhold</a>
             <p class="movies-subtitle">@_total film@(_total == 1 ? "" : "er") totalt</p>
         </div>
     </div>
@@ -186,8 +187,5 @@
 
     }
 
-    private static string MovieDetailsUrl(MovieFullDtoModel movie) => $"/moviedetails/{movie.TmdbId}";
+    private static string MovieDetailsUrl(MovieFullDtoModel movie) => $"/moviedetails/{movie.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 }
-
-
-

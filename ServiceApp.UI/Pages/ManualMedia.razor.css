@@ -1,0 +1,19 @@
+.manual-media { max-width: 720px; margin: 2rem auto; padding: 1.5rem; }
+.manual-media h1 { font-size: 1.8rem; }
+.manual-media h2 { font-size: 1.25rem; margin-top: 1.5rem; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+label { display: block; font-weight: 600; margin: 1rem 0 .4rem; }
+.manual-media ::deep input, .manual-media ::deep textarea, .manual-media ::deep select {
+    width: 100%; padding: .7rem; border: 1px solid #94a3b8; border-radius: 8px;
+    background: var(--bs-body-bg, white); color: var(--bs-body-color, #172033);
+}
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1.5rem; }
+button { padding: .7rem 1rem; border: 1px solid #94a3b8; border-radius: 8px; cursor: pointer; }
+button.primary { background: #2563eb; color: white; border-color: #2563eb; }
+button:disabled { opacity: .6; cursor: wait; }
+.error, .manual-media ::deep .validation-summary-errors { color: #c62828; margin-top: 1rem; }
+.genre-picker { margin-top: 1.25rem; }
+.genre-picker legend { font-size: 1rem; font-weight: 600; }
+.genre-options { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.genre-option { display: flex; align-items: center; gap: .5rem; margin: 0; font-weight: 400; cursor: pointer; }
+.manual-media .genre-option input { width: auto; accent-color: #2563eb; }

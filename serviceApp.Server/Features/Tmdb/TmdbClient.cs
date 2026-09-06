@@ -1,4 +1,4 @@
-﻿namespace serviceApp.Server.Features.Tmdb;
+namespace serviceApp.Server.Features.Tmdb;
 
 using System.Net;
 using System.Net.Http.Json;
@@ -59,6 +59,7 @@ public class TmdbClient
     // =========================
     public async Task<TmdbMovieDetailsDto?> GetMovieAsync(int tmdbId)
     {
+        if (tmdbId <= 0) return null;
         var url =
             $"movie/{tmdbId}?api_key={_apiKey}&append_to_response=external_ids";
 
@@ -78,6 +79,7 @@ public class TmdbClient
     // =========================
     public async Task<TmdbTvDetailsDto?> GetTvDetailsAsync(int tmdbId)
     {
+        if (tmdbId <= 0) return null;
         var url =
             $"tv/{tmdbId}?api_key={_apiKey}&append_to_response=external_ids";
 
@@ -97,6 +99,7 @@ public class TmdbClient
     // =========================
     public async Task<TmdbSeasonApiDto?> GetSeasonAsync(int tvTmdbId, int seasonNumber)
     {
+        if (tvTmdbId <= 0) return null;
         var url = $"tv/{tvTmdbId}/season/{seasonNumber}?api_key={_apiKey}";
         var response = await _http.GetAsync(url);
 
@@ -109,4 +112,3 @@ public class TmdbClient
         return await response.Content.ReadFromJsonAsync<TmdbSeasonApiDto>();
     }
 }
-

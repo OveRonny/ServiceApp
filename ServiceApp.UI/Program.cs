@@ -78,6 +78,8 @@ builder.Services.AddScoped<TvSearchState>();
 builder.Services.AddScoped<IGenreService, GenreService>();
 builder.Services.AddScoped<IFoodStorageService, FoodStorageService>();
 
+builder.Services.AddScoped<ServiceApp.UI.Features.MealPlanning.MealPlanningService>();
+
 var host = builder.Build();
 
 await host.SetDefaultCulture("nb-NO");

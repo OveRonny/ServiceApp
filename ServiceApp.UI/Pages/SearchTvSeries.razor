@@ -1,4 +1,4 @@
-﻿@page "/search-tv-series"
+@page "/search-tv-series"
 @using ServiceApp.UI.Services.TvServices
 @inject ITvservice TvService
 @inject TvSearchState State
@@ -7,6 +7,7 @@
 
     <div class="stv-header">
         <h1 class="stv-title">🔍 Søk TV-serier</h1>
+            <a class="btn btn-outline-primary" href="/manual-media/tv">Legg til eget innhold</a>
     </div>
 
     <div class="stv-search-bar">
@@ -30,7 +31,7 @@
         <div class="stv-grid">
             @foreach (var tv in State.Results)
             {
-                <NavLink class="stv-card" href="@($"/tv-serie-details/{tv.TmdbId}")">
+                <NavLink class="stv-card" href="@($"/tv-serie-details/{tv.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}")">
                     @if (!string.IsNullOrEmpty(tv.PosterUrl))
                     {
                         <img src="@tv.PosterUrl" alt="@tv.Name" class="stv-poster" />
@@ -80,4 +81,3 @@
         if (e.Key == "Enter") await Search();
     }
 }
-

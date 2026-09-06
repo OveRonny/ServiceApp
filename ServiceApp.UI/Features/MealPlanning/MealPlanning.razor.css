@@ -1,0 +1,13 @@
+.meal-page { padding-bottom: 3rem; }
+.meal-page h1 { font-size: 1.85rem; }
+.recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.ingredient-row { display: grid; grid-template-columns: 2fr 2fr 1fr 1fr auto; gap: .6rem; align-items: end; padding: .75rem 0; border-bottom: 1px solid var(--bs-border-color); }
+.ingredient-row label { font-size: .85rem; }
+.meal-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.meal-form > div { flex: 1; min-width: 120px; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+.week-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .75rem; }
+.planned-meal { border-top: 1px solid var(--bs-border-color); padding: .75rem 0; }
+.instructions { white-space: pre-wrap; line-height: 1.7; }
+.portions { max-width: 140px; }
+@media (max-width: 700px) { .ingredient-row { grid-template-columns: 1fr 1fr; } .ingredient-row > div:first-child { grid-column: 1 / -1; } }

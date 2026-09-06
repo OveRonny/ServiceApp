@@ -1,4 +1,4 @@
-﻿using ServiceApp.UI.Models;
+using ServiceApp.UI.Models;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -135,18 +135,19 @@ public class MovieService(IHttpClientFactory http) : IMovieService
 
     public async Task<MovieDetailsViewModel?> GetMovieDetailsAsync(int tmdbId)
     {
-        var http = ApiAuthed();
-        var response = await http.GetAsync($"api/tmdb/movie/{tmdbId}");
+        using var http = ApiAuthed();
+        using var response = await http.GetAsync($"api/tmdb/movie/{tmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
-
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            throw new HttpRequestException("Du må logge inn på nytt for å vise filmen.", null, response.StatusCode);
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+            throw new HttpRequestException("Du har ikke tilgang til filmen.", null, response.StatusCode);
         if (response.StatusCode == HttpStatusCode.BadRequest)
-            return null;
+            throw new HttpRequestException("Serveren avviste forespørselen om filmdetaljer (HTTP 400).", null, response.StatusCode);
 
-        if (!response.IsSuccessStatusCode)
-            return null;
-
+        response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<MovieDetailsViewModel>();
     }
 
@@ -218,7 +219,7 @@ public class MovieService(IHttpClientFactory http) : IMovieService
     public Task<MovieDetailsViewModel?> GetMovieDetailsFromTmdbAsync(int tmdbId)
     {
         var http = ApiAuthed();
-        return http.GetFromJsonAsync<MovieDetailsViewModel?>($"api/tmdb/movie/details-tmdb/{tmdbId}");
+        return http.GetFromJsonAsync<MovieDetailsViewModel?>($"api/tmdb/movie/details-tmdb/{tmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
     }
 
 

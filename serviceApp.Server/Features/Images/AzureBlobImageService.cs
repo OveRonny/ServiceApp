@@ -9,7 +9,7 @@ namespace serviceApp.Server.Features.Images;
 public class AzureBlobImageService
 {
     private readonly BlobContainerClient _container;
-    private readonly Azure.Core.TokenCredential _credential;
+    private readonly Azure.Core.TokenCredential? _credential;
     private readonly string? _accountName;
     private readonly string? _connectionString;
 
@@ -18,7 +18,7 @@ public class AzureBlobImageService
         // Resolve DefaultAzureCredential dynamically via reflection to avoid
         // compile-time ambiguous type errors introduced by overlapping
         // Azure.Core / Azure.Identity package versions.
-        _credential = ResolveDefaultAzureCredential();
+
 
         var containerName = config["AzureStorage:ContainerName"] ?? "images";
         _connectionString = config["AzureStorage:ConnectionString"];
@@ -30,6 +30,7 @@ public class AzureBlobImageService
         }
         else
         {
+            _credential = ResolveDefaultAzureCredential();
             _accountName = config["AzureStorage:AccountName"] ?? throw new InvalidOperationException("AzureStorage:AccountName missing");
             var containerUri = new Uri($"https://{_accountName}.blob.core.windows.net/{containerName}");
             _container = new BlobContainerClient(containerUri, _credential);
@@ -112,7 +113,7 @@ public class AzureBlobImageService
         if (string.IsNullOrWhiteSpace(_accountName))
             throw new InvalidOperationException("User delegation SAS requires AzureStorage:AccountName and Managed Identity.");
 
-        var serviceClientMi = new BlobServiceClient(new Uri($"https://{_accountName}.blob.core.windows.net/"), _credential);
+        var serviceClientMi = new BlobServiceClient(new Uri($"https://{_accountName}.blob.core.windows.net/"), _credential!);
         var key = await serviceClientMi.GetUserDelegationKeyAsync(DateTimeOffset.UtcNow, expiresOn, ct);
 
         var udSas = new BlobSasBuilder

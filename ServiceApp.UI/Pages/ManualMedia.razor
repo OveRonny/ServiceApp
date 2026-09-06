@@ -1,0 +1,175 @@
+@page "/manual-media/{MediaType}"
+@using System.ComponentModel.DataAnnotations
+@using ServiceApp.UI.Services.GenreServices
+@inject IGenreService GenreService
+@inject IHttpClientFactory HttpFactory
+@inject NavigationManager Navigation
+@attribute [Authorize]
+
+<PageTitle>Legg til eget innhold</PageTitle>
+<div class="manual-media">
+    <h1>Legg til @(IsSeries ? "egen TV-serie" : "egen film")</h1>
+    <p>Registrer innhold som ikke finnes i TMDB. Det lagres i skal-se-listen din.</p>
+    <EditForm Model="_model" OnValidSubmit="Save">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <fieldset disabled="@_saving">
+            <label for="manual-title">Tittel *</label>
+            <InputText id="manual-title" @bind-Value="_model.Title" maxlength="300" />
+            <label for="manual-overview">Beskrivelse</label>
+            <InputTextArea id="manual-overview" @bind-Value="_model.Overview" rows="5" maxlength="10000" />
+            <fieldset class="genre-picker">
+                <legend>Sjangere (valgfritt)</legend>
+                @if (_loadingGenres)
+                {
+                    <p>Laster sjangere…</p>
+                }
+                else if (_genreError != null)
+                {
+                    <p class="error" role="alert">@_genreError</p>
+                    <button type="button" @onclick="LoadGenres">Prøv igjen</button>
+                }
+                else if (_genres.Count == 0)
+                {
+                    <p>Ingen sjangere er tilgjengelige ennå.</p>
+                }
+                else
+                {
+                    <div class="genre-options">
+                        @foreach (var genre in _genres)
+                        {
+                            <label class="genre-option" @key="genre.Id">
+                                <input type="checkbox" checked="@_selectedGenreIds.Contains(genre.Id)"
+                                       @onchange="e => ToggleGenre(genre.Id, e.Value is true)" />
+                                @genre.Name
+                            </label>
+                        }
+                    </div>
+                }
+            </fieldset>
+            <label for="manual-date">@(IsSeries ? "Premieredato" : "Utgivelsesdato")</label>
+            <InputDate id="manual-date" @bind-Value="_model.ReleaseDate" />
+            <label for="manual-duration">@(IsSeries ? "Minutter per episode" : "Spilletid i minutter")</label>
+            <InputNumber id="manual-duration" @bind-Value="_model.DurationMinutes" min="1" max="10000" />
+            <label for="manual-streaming">Hvor kan det ses?</label>
+            <InputSelect id="manual-streaming" @bind-Value="_model.StreamingService">
+                <option value="">Ikke valgt</option>
+                @foreach (var service in Enum.GetValues<StreamingService>())
+                {
+                    <option value="@service">@service.DisplayName()</option>
+                }
+            </InputSelect>
+            @if (IsSeries)
+            {
+                <h2>Sesonger og episoder</h2>
+                @for (var i = 0; i < _seasons.Count; i++)
+                {
+                    var index = i;
+                    <label for="@($"manual-season-{index}")">Antall episoder i sesong @(index + 1)</label>
+                    <InputNumber id="@($"manual-season-{index}")" @bind-Value="_seasons[index].Count" min="1" max="1000" />
+                }
+                <div class="actions">
+                    <button type="button" @onclick="AddSeason" disabled="@(_seasons.Count >= 100)">Legg til sesong</button>
+                    @if (_seasons.Count > 1)
+                    {
+                        <button type="button" @onclick="RemoveSeason">Fjern siste sesong</button>
+                    }
+                </div>
+            }
+            @if (_error != null)
+            {
+                <p class="error" role="alert">@_error</p>
+            }
+            <div class="actions">
+                <button class="primary" type="submit">@(_saving ? "Lagrer…" : "Lagre i skal-se-listen")</button>
+                <a href="@(IsSeries ? "/search-tv-series" : "/movie-search")">Avbryt</a>
+            </div>
+        </fieldset>
+    </EditForm>
+</div>
+
+@code {
+    [Parameter] public string MediaType { get; set; } = "movie";
+    private bool IsSeries => MediaType == "tv";
+    private readonly ManualMediaModel _model = new();
+    private readonly List<SeasonInput> _seasons = [new()];
+    private List<GenreDtoModel> _genres = new();
+    private readonly HashSet<int> _selectedGenreIds = new();
+    private bool _loadingGenres = true;
+    private string? _genreError;
+
+    protected override Task OnInitializedAsync() => LoadGenres();
+
+    private async Task LoadGenres()
+    {
+        _loadingGenres = true;
+        _genreError = null;
+        try { _genres = (await GenreService.GetAllGenresAsync()).OrderBy(g => g.Name).ToList(); }
+        catch (Exception) { _genreError = "Kunne ikke hente sjangere. Prøv igjen for å velge sjanger."; }
+        finally { _loadingGenres = false; }
+    }
+
+    private void ToggleGenre(int id, bool selected)
+    {
+        if (selected) _selectedGenreIds.Add(id);
+        else _selectedGenreIds.Remove(id);
+    }
+
+    private bool _saving;
+    private string? _error;
+    private void AddSeason() => _seasons.Add(new());
+    private void RemoveSeason() => _seasons.RemoveAt(_seasons.Count - 1);
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        _error = null;
+        if (IsSeries && (_seasons.Any(s => s.Count is < 1 or > 1000) || _seasons.Sum(s => (long)s.Count) > 10000))
+        {
+            _error = "Oppgi 1–1000 episoder per sesong, maksimalt 10 000 totalt.";
+            return;
+        }
+        _saving = true;
+        try
+        {
+            using var http = HttpFactory.CreateClient("ApiAuthed");
+            using var response = await http.PostAsJsonAsync("api/media/manual", new
+            {
+                _model.Title, _model.Overview, MediaType, _model.ReleaseDate,
+                _model.DurationMinutes, _model.StreamingService,
+                GenreIds = _selectedGenreIds.ToArray(),
+                EpisodesPerSeason = IsSeries ? _seasons.Select(s => s.Count).ToArray() : null
+            });
+            if (!response.IsSuccessStatusCode)
+            {
+                _error = response.StatusCode == System.Net.HttpStatusCode.BadRequest
+                    ? await response.Content.ReadFromJsonAsync<string>()
+                    : "Kunne ikke lagre. Prøv igjen.";
+                return;
+            }
+            var result = await response.Content.ReadFromJsonAsync<CreateResponse>();
+            if (result is null) { _error = "Mangler svar fra serveren."; return; }
+            Navigation.NavigateTo(IsSeries ? $"/tv-serie-details/{result.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : $"/moviedetails/{result.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+        catch (Exception)
+        {
+            _error = "Kunne ikke lagre. Kontroller forbindelsen og prøv igjen.";
+        }
+        finally { _saving = false; }
+    }
+
+    private sealed class ManualMediaModel
+    {
+        [Required(ErrorMessage = "Skriv inn en tittel.")]
+        [StringLength(300, ErrorMessage = "Tittelen kan ha maksimalt 300 tegn.")]
+        public string Title { get; set; } = "";
+        [StringLength(10000, ErrorMessage = "Beskrivelsen kan ha maksimalt 10 000 tegn.")]
+        public string? Overview { get; set; }
+        public DateTime? ReleaseDate { get; set; }
+        [Range(1, 10000, ErrorMessage = "Spilletid må være mellom 1 og 10 000 minutter.")]
+        public int? DurationMinutes { get; set; }
+        public StreamingService? StreamingService { get; set; }
+    }
+    private sealed class SeasonInput { public int Count { get; set; } = 1; }
+    private sealed class CreateResponse { public int TmdbId { get; set; } }
+}

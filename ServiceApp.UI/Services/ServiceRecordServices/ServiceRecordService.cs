@@ -136,7 +136,7 @@ public class ServiceRecordService(IHttpClientFactory clients) : IServiceRecordSe
             var result = await response.Content.ReadFromJsonAsync<SasUrlResponse>();
             return result?.Url;
         }
-        return null;
+        throw new HttpRequestException($"Kunne ikke hente bildelenken (HTTP {(int)response.StatusCode}).", null, response.StatusCode);
     }
 
     public async Task<Dictionary<int, string>> GetImageSasUrlsAsync(IEnumerable<int> imageIds)

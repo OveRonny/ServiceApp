@@ -1279,6 +1279,119 @@ namespace serviceApp.Server.Migrations
                     b.ToTable("WatchlistItems");
                 });
 
+            modelBuilder.Entity("serviceApp.Server.Features.MealPlanning.FoodMealPlanEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("FoodRecipeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Meal")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("Servings")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FoodRecipeId");
+
+                    b.HasIndex("FamilyId", "Date");
+
+                    b.ToTable("FoodMealPlanEntries");
+                });
+
+            modelBuilder.Entity("serviceApp.Server.Features.MealPlanning.FoodRecipe", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Instructions")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Minutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Servings")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyId", "Name");
+
+                    b.ToTable("FoodRecipes");
+                });
+
+            modelBuilder.Entity("serviceApp.Server.Features.MealPlanning.FoodRecipeIngredient", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("FoodRecipeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FoodRecipeId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("FoodRecipeIngredients");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -1595,6 +1708,35 @@ namespace serviceApp.Server.Migrations
                     b.Navigation("MediaItem");
                 });
 
+            modelBuilder.Entity("serviceApp.Server.Features.MealPlanning.FoodMealPlanEntry", b =>
+                {
+                    b.HasOne("serviceApp.Server.Features.MealPlanning.FoodRecipe", "FoodRecipe")
+                        .WithMany()
+                        .HasForeignKey("FoodRecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FoodRecipe");
+                });
+
+            modelBuilder.Entity("serviceApp.Server.Features.MealPlanning.FoodRecipeIngredient", b =>
+                {
+                    b.HasOne("serviceApp.Server.Features.MealPlanning.FoodRecipe", "FoodRecipe")
+                        .WithMany("Ingredients")
+                        .HasForeignKey("FoodRecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("serviceApp.Server.Entities.FoodStorage.FoodProduct", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("FoodRecipe");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("serviceApp.Server.Entities.FoodStorage.FoodCategory", b =>
                 {
                     b.Navigation("StockItems");
@@ -1654,6 +1796,11 @@ namespace serviceApp.Server.Migrations
             modelBuilder.Entity("serviceApp.Server.Entities.VehicleInventory", b =>
                 {
                     b.Navigation("Parts");
+                });
+
+            modelBuilder.Entity("serviceApp.Server.Features.MealPlanning.FoodRecipe", b =>
+                {
+                    b.Navigation("Ingredients");
                 });
 #pragma warning restore 612, 618
         }

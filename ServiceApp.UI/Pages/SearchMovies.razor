@@ -1,4 +1,4 @@
-﻿@page "/movie-search"
+@page "/movie-search"
 @using ServiceApp.UI.Services.MovieServices
 @inject IMovieService MovieService
 @inject MovieSearchState State
@@ -8,6 +8,7 @@
 
     <div class="smv-header">
         <h1 class="smv-title">🔍 Søk filmer</h1>
+            <a class="btn btn-outline-primary" href="/manual-media/movie">Legg til eget innhold</a>
     </div>
 
     <div class="smv-search-bar">
@@ -31,7 +32,7 @@
         <div class="smv-grid">
             @foreach (var movie in State.Results)
             {
-                <NavLink class="smv-card" href="@($"/moviedetails/{movie.TmdbId}")">
+                <NavLink class="smv-card" href="@($"/moviedetails/{movie.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}")">
                     @if (!string.IsNullOrEmpty(movie.PosterUrl))
                     {
                         <img src="@movie.PosterUrl" alt="@movie.Title" class="smv-poster" />

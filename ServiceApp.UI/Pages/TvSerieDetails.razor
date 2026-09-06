@@ -173,7 +173,7 @@ else
                                     <span>👁 Merk sett</span>
                                 }
                             </button>
-                            <NavLink class="tvd-btn-episodes" href="@($"tv-serie-details/{TmdbId}/season/{season.SeasonNumber}")">
+                            <NavLink class="tvd-btn-episodes" href="@($"tv-serie-details/{TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}/season/{season.SeasonNumber}")">
                                 📋 Episoder
                             </NavLink>
                         </div>
@@ -252,7 +252,7 @@ else
                                         <span>👁 Merk sett</span>
                                     }
                                 </button>
-                                <NavLink class="tvd-btn-episodes" href="@($"tv-serie-details/{TmdbId}/season/{season.SeasonNumber}")">
+                                <NavLink class="tvd-btn-episodes" href="@($"tv-serie-details/{TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}/season/{season.SeasonNumber}")">
                                     📋 Episoder
                                 </NavLink>
                             </div>

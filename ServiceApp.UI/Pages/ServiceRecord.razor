@@ -1,4 +1,4 @@
-﻿@page "/servicerecord/{id:int}"
+@page "/servicerecord/{id:int}"
 @page "/servicerecord/create/{vehicleId:int}"
 @page "/servicerecord/create"
 @inject IServiceRecordService ServiceRecordService
@@ -13,6 +13,10 @@
     </div>
 
     <div class="srp-body">
+        @if (saveError != null)
+        {
+            <p role="alert" class="text-danger">@saveError</p>
+        }
         <div class="srp-form-col">
             <div class="srp-form-card">
                 <ServiceRecordForm Id="Id"
@@ -26,7 +30,7 @@
             <div class="srp-form-card">
                 <ServiceRecordImages ImageIds="imageIds"
                                      ImageSasUrls="imageSasUrls"
-                                     OnFileSelected="OnInputFileChange" />
+                                     OnFileSelected="OnInputFileChange" SelectedFiles="selectedFiles" Disabled="saving" />
             </div>
         </div>
     </div>
@@ -48,7 +52,10 @@
               ContextRenderer="DeleteContextFragment" />
 
 @code {
-    private IBrowserFile? selectedFile;
+    private IReadOnlyList<IBrowserFile> selectedFiles = Array.Empty<IBrowserFile>();
+    private bool saving;
+    private bool invalidImages;
+    private string? saveError;
     private ServiceRecordModel serviceRecord = new();
     private List<int>? imageIds;
     // private VehicleInventoryModel? selectedInventory;
@@ -131,28 +138,27 @@
 
     private async Task HandleValidSubmit()
     {
-        serviceRecord.UsedParts = serviceRecord.UsedParts
-            .Where(p => p.VehicleInventoryId is int && p.Quantity > 0)
-            .ToList();
-
-        if (Id > 0)
+        if (saving || invalidImages) return;
+        saving = true;
+        saveError = null;
+        try
         {
-            if (selectedFile != null)
-                await ServiceRecordService.UpdateServiceRecordWithImageAsync(serviceRecord, selectedFile);
-            else
-                await ServiceRecordService.UpdateServiceRecordAsync(serviceRecord);
+            serviceRecord.UsedParts = serviceRecord.UsedParts
+                .Where(p => p.VehicleInventoryId is int && p.Quantity > 0).ToList();
+            if (selectedFiles.Count > 0)
+            {
+                var saved = Id > 0
+                    ? await ServiceRecordService.UpdateServiceRecordWithImageAsync(serviceRecord, selectedFiles)
+                    : await ServiceRecordService.CreateServiceRecordWithImageAsync(serviceRecord, selectedFiles);
+                if (!saved) { saveError = "Kunne ikke lagre service og bilder. Prøv igjen."; return; }
+            }
+            else if (Id > 0) await ServiceRecordService.UpdateServiceRecordAsync(serviceRecord);
+            else await ServiceRecordService.CreateServiceRecordAsync(serviceRecord);
+            NavigateToServiceRecords();
         }
-        else
-        {
-            if (selectedFile != null)
-                await ServiceRecordService.CreateServiceRecordWithImageAsync(serviceRecord, selectedFile);
-            else
-                await ServiceRecordService.CreateServiceRecordAsync(serviceRecord);
-        }
-
-        NavigateToServiceRecords();
+        catch (Exception) { saveError = "Kunne ikke lagre service og bilder. Kontroller forbindelsen og prøv igjen."; }
+        finally { saving = false; }
     }
-
     private Task RequestDelete()
     {
         if (Id <= 0) return Task.CompletedTask;
@@ -198,5 +204,19 @@
     }
 
     private void OnInputFileChange(InputFileChangeEventArgs e)
-        => selectedFile = e.File;
+    {
+        selectedFiles = Array.Empty<IBrowserFile>();
+        invalidImages = true;
+        saveError = null;
+        if (e.FileCount > 10) { saveError = "Velg maksimalt 10 bilder om gangen."; return; }
+        var files = e.GetMultipleFiles(10);
+        if (files.Any(f => f.Size <= 0 || f.Size > 10 * 1024 * 1024 || !f.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) ||
+            files.Sum(f => f.Size) > 25 * 1024 * 1024)
+        {
+            saveError = "Velg bilder på maksimalt 10 MB hver, totalt 25 MB.";
+            return;
+        }
+        selectedFiles = files;
+        invalidImages = false;
+    }
 }

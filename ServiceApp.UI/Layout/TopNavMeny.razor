@@ -1,4 +1,4 @@
-﻿@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Claims
 @inject ServiceApp.UI.Services.IAuthService Auth
 @inject AuthenticationStateProvider AuthStateProvider
@@ -54,18 +54,21 @@
 					</ul>
 				</li>
 
-				<!-- Matlager -->
-				<li class="nav-item">
-					<a class="nav-link nav-pill" href="/food-storage">🥫 Matlager</a>
-				</li>
+				<!-- Mat -->
+                <li class="nav-item dropdown">
+                    <a class="nav-link nav-pill dropdown-toggle" href="#" id="foodDropdown" role="button"
+                       data-bs-toggle="dropdown" aria-expanded="false">🍽️ Mat</a>
+                    <ul class="dropdown-menu progorb-dropdown" aria-labelledby="foodDropdown">
+                        <li><a class="dropdown-item" href="/food-storage">🥫 Matlager</a></li>
+                        <li><a class="dropdown-item" href="/food-recipes">🍽️ Oppskrifter</a></li>
+                        <li><a class="dropdown-item" href="/food-meal-plan">📅 Matplan</a></li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li><a class="dropdown-item" href="/food-shopping-list">🛒 Handleliste</a></li>
+                        <li><a class="dropdown-item" href="/food-shopping-list-history">🕘 Gamle handlelister</a></li>
+                    </ul>
+                </li>
 
-                <li class="nav-item">
-                    <a class="nav-link nav-pill" href="/food-shopping-list">🛒 Handleliste</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link nav-pill" href="/food-shopping-list-history">🕘 Gamle handlelister</a>
-                </li>
-				<!-- TV-serier -->
+                <!-- TV-serier -->
 				<li class="nav-item dropdown">
 					<a class="nav-link nav-pill dropdown-toggle" href="#" id="tvDropdown" role="button"
 					   data-bs-toggle="dropdown" aria-expanded="false">📺 TV-serier</a>

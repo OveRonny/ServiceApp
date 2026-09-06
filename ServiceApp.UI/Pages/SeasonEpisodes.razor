@@ -14,7 +14,7 @@ else
 {
     <div class="season-episodes-container">
         <div class="season-header">
-            <NavLink class="back-button" href="@($"tv-serie-details/{TmdbId}")">← Tilbake til serien</NavLink>
+            <NavLink class="back-button" href="@($"tv-serie-details/{TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}")">← Tilbake til serien</NavLink>
             <h1>@_seriesTitle — Sesong @SeasonNumber</h1>
         </div>
 
@@ -22,7 +22,7 @@ else
         {
             <div class="not-imported-notice">
                 ℹ️ Legg serien til i din liste for å markere episoder som sett.
-                <NavLink href="@($"tv-serie-details/{TmdbId}")" class="notice-link">Gå til serien →</NavLink>
+                <NavLink href="@($"tv-serie-details/{TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}")" class="notice-link">Gå til serien →</NavLink>
             </div>
         }
 

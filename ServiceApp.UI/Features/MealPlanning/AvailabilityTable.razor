@@ -1,0 +1,21 @@
+@using Progorb.MealPlanning
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead><tr><th>Ingrediens</th><th>Behov</th><th>På lager</th><th>Mangler</th></tr></thead>
+        <tbody>
+        @foreach (var item in Items)
+        {
+            <tr>
+                <td>@item.Name
+                    @if (!item.Linked) { <div class="small text-warning">Ikke koblet til matlager</div> }
+                    @if (item.UnitMismatch) { <div class="small text-warning">Lageret bruker en annen enhet. Kontroller mengden.</div> }
+                </td>
+                <td>@item.Required.ToString("0.###") @item.Unit</td>
+                <td>@item.Available.ToString("0.###") @item.Unit</td>
+                <td class="@(item.Missing > 0 ? "text-warning" : "text-success")">@(item.Missing > 0 ? $"{item.Missing:0.###} {item.Unit}" : "Har nok")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+@code { [Parameter] public IReadOnlyList<IngredientAvailability> Items { get; set; } = Array.Empty<IngredientAvailability>(); }

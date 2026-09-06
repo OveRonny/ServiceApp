@@ -1,4 +1,4 @@
-﻿
+
 using ServiceApp.UI.Mappers;
 using ServiceApp.UI.Models;
 using System.Net.Http.Json;
@@ -38,7 +38,7 @@ public class TvService(IHttpClientFactory http) : ITvservice
     public async Task<TvDetailsViewModel?> GetTvDetailsAsync(int tmdbId)
     {
         var http = ApiAuthed();
-        var response = await http.GetAsync($"api/tmdb/tv/{tmdbId}");
+        var response = await http.GetAsync($"api/tmdb/tv/{tmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
         if (!response.IsSuccessStatusCode)
             return null;
@@ -110,7 +110,7 @@ public class TvService(IHttpClientFactory http) : ITvservice
     public async Task<TvWatchStatusViewModel> GetTvWatchStatusAsync(int tmdbId)
     {
         var http = ApiAuthed();
-        var response = await http.GetAsync($"api/tmdb/tv/{tmdbId}/watch-status");
+        var response = await http.GetAsync($"api/tmdb/tv/{tmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}/watch-status");
         if (!response.IsSuccessStatusCode)
             return new TvWatchStatusViewModel();
 
@@ -170,7 +170,7 @@ public class TvService(IHttpClientFactory http) : ITvservice
     public async Task<SeasonEpisodeViewModel?> GetSeasonEpisodesAsync(int tmdbId, int seasonNumber)
     {
         var http = ApiAuthed();
-        var response = await http.GetAsync($"api/tmdb/tv/{tmdbId}/season/{seasonNumber}/episodes");
+        var response = await http.GetAsync($"api/tmdb/tv/{tmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}/season/{seasonNumber}/episodes");
         if (!response.IsSuccessStatusCode)
             return null;
 

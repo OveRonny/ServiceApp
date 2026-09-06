@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.14.2" Aliases="AzureIdentity" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.29.1" />
     <PackageReference Include="MailKit" Version="4.17.0" />
     <!-- Removed Microsoft.AspNetCore.Components.WebAssembly.Server -->

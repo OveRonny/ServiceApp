@@ -1,29 +1,49 @@
 @using Microsoft.AspNetCore.Components.Forms
 
 <div class="sri-field">
-    <label class="sri-label" for="imageUpload">📎 Last opp bilde</label>
-    <InputFile id="imageUpload" class="sri-file-input" OnChange="OnInputFileChange" accept="image/*" />
+    <label class="sri-label" for="imageUpload">📎 Velg bilder</label>
+    <InputFile id="imageUpload" class="sri-file-input" OnChange="OnInputFileChange" accept="image/*" multiple disabled="@Disabled" />
+    <small>Velg opptil 10 bilder samtidig. Maks. 10 MB per bilde og 25 MB totalt. Bildene lastes opp når du lagrer servicen.</small>
+    @if (SelectedFiles.Count > 0)
+    {
+        <p>@SelectedFiles.Count bilde(r) klare til opplasting:</p>
+        <ul>
+            @foreach (var file in SelectedFiles)
+            {
+                <li>@file.Name (@((file.Size / 1024d / 1024d).ToString("F1")) MB)</li>
+            }
+        </ul>
+    }
 </div>
 
-@if (ImageSasUrls != null && ImageSasUrls.Count > 0 && ImageIds != null)
+@if (Gallery.Count > 0)
 {
+    <p>Trykk på et bilde for stor visning.</p>
     <div class="sri-gallery">
-        @foreach (var id in ImageIds)
+        @for (var i = 0; i < Gallery.Count; i++)
         {
-            if (ImageSasUrls.TryGetValue(id, out var url))
-            {
-                <img src="@url" class="sri-image" @onclick="@(() => OpenLightbox(url))" />
-            }
+            var index = i;
+            <button type="button" class="sri-thumbnail" aria-label="Vis bilde @(i + 1) i stor størrelse" @onclick="() => OpenLightbox(index)">
+                <img src="@Gallery[i]" class="sri-image" alt="Servicebilde @(i + 1)" loading="lazy" />
+            </button>
         }
     </div>
 }
 
-@if (_lightboxUrl != null)
+@if (_lightboxIndex >= 0 && _lightboxIndex < Gallery.Count)
 {
-    <div class="sri-lightbox" @onclick="CloseLightbox">
-        <div class="sri-lightbox-inner" @onclick:stopPropagation>
-            <button class="sri-lightbox-close" @onclick="CloseLightbox">✕</button>
-            <img src="@_lightboxUrl" class="sri-lightbox-img" />
+    <div class="sri-lightbox" role="dialog" aria-modal="true" aria-label="Servicebilder" @onclick="CloseLightbox" @onkeydown="OnLightboxKeyDown">
+        <div class="sri-lightbox-inner" @onclick:stopPropagation="true">
+            <button type="button" class="sri-lightbox-close" @ref="_closeButton" @onclick="CloseLightbox" aria-label="Lukk bildevisning">✕</button>
+            <img src="@Gallery[_lightboxIndex]" class="sri-lightbox-img" alt="Servicebilde @(_lightboxIndex + 1) i stor størrelse" />
+            @if (Gallery.Count > 1)
+            {
+                <div class="sri-lightbox-navigation">
+                    <button type="button" @onclick="Previous" aria-label="Forrige bilde">←</button>
+                    <span aria-live="polite">@(_lightboxIndex + 1) / @Gallery.Count</span>
+                    <button type="button" @onclick="Next" aria-label="Neste bilde">→</button>
+                </div>
+            }
         </div>
     </div>
 }
@@ -31,13 +51,35 @@
 @code {
     [Parameter] public List<int>? ImageIds { get; set; }
     [Parameter] public Dictionary<int, string>? ImageSasUrls { get; set; }
+    [Parameter] public IReadOnlyList<IBrowserFile> SelectedFiles { get; set; } = Array.Empty<IBrowserFile>();
+    [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback<InputFileChangeEventArgs> OnFileSelected { get; set; }
+    private List<string> Gallery = new();
+    private int _lightboxIndex = -1;
+    private ElementReference _closeButton;
+    private bool _focusClose;
 
-    private string? _lightboxUrl;
+    protected override void OnParametersSet()
+    {
+        Gallery = ImageIds?.Where(id => ImageSasUrls?.ContainsKey(id) == true)
+            .Select(id => ImageSasUrls![id]).ToList() ?? new();
+        if (_lightboxIndex >= Gallery.Count) _lightboxIndex = -1;
+    }
 
-    private void OnInputFileChange(InputFileChangeEventArgs e)
-        => OnFileSelected.InvokeAsync(e);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusClose) { _focusClose = false; await _closeButton.FocusAsync(); }
+    }
 
-    private void OpenLightbox(string url) => _lightboxUrl = url;
-    private void CloseLightbox() => _lightboxUrl = null;
+    private Task OnInputFileChange(InputFileChangeEventArgs e) => OnFileSelected.InvokeAsync(e);
+    private void OpenLightbox(int index) { _lightboxIndex = index; _focusClose = true; }
+    private void CloseLightbox() => _lightboxIndex = -1;
+    private void Previous() => _lightboxIndex = (_lightboxIndex + Gallery.Count - 1) % Gallery.Count;
+    private void Next() => _lightboxIndex = (_lightboxIndex + 1) % Gallery.Count;
+    private void OnLightboxKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") CloseLightbox();
+        else if (e.Key == "ArrowLeft") Previous();
+        else if (e.Key == "ArrowRight") Next();
+    }
 }

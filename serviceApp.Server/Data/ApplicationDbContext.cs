@@ -1,3 +1,4 @@
+using serviceApp.Server.Features.MealPlanning;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -61,9 +62,31 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
 
 
+    public DbSet<FoodRecipe> FoodRecipes { get; set; }
+    public DbSet<FoodRecipeIngredient> FoodRecipeIngredients { get; set; }
+    public DbSet<FoodMealPlanEntry> FoodMealPlanEntries { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<FoodRecipe>(b =>
+        {
+            b.HasQueryFilter(x => _familyId != null && x.FamilyId == _familyId);
+            b.HasIndex(x => new { x.FamilyId, x.Name });
+        });
+        modelBuilder.Entity<FoodRecipeIngredient>(b =>
+        {
+            b.HasQueryFilter(x => _familyId != null && x.FamilyId == _familyId);
+            b.HasOne(x => x.FoodRecipe).WithMany(x => x.Ingredients)
+                .HasForeignKey(x => x.FoodRecipeId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<FoodMealPlanEntry>(b =>
+        {
+            b.HasQueryFilter(x => _familyId != null && x.FamilyId == _familyId);
+            b.HasIndex(x => new { x.FamilyId, x.Date });
+            b.HasOne(x => x.FoodRecipe).WithMany().HasForeignKey(x => x.FoodRecipeId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         modelBuilder.Entity<ApplicationUser>(b =>
         {

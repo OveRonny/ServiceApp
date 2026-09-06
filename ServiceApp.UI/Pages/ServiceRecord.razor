@@ -28,6 +28,14 @@
 
         <div class="srp-images-col">
             <div class="srp-form-card">
+                @if (imageError != null)
+                {
+                    <p role="alert" class="text-warning">@imageError</p>
+                }
+                @if (Id > 0)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary mb-3" disabled="@loadingImages" @onclick="GetImageIds">@(loadingImages ? "Henter bilder…" : "Last bilder på nytt")</button>
+                }
                 <ServiceRecordImages ImageIds="imageIds"
                                      ImageSasUrls="imageSasUrls"
                                      OnFileSelected="OnInputFileChange" SelectedFiles="selectedFiles" Disabled="saving" />
@@ -61,6 +69,8 @@
     // private VehicleInventoryModel? selectedInventory;
     // private decimal addQuantity = 1m;
     private Dictionary<int, string> imageSasUrls = new();
+    private bool loadingImages;
+    private string? imageError;
 
     [Parameter] public int VehicleId { get; set; }
     [Parameter] public int Id { get; set; }
@@ -112,12 +122,32 @@
 
     private async Task GetImageIds()
     {
-        imageIds = await ServiceRecordService.GetServiceRecordImageIdsAsync(Id);
-        imageSasUrls = imageIds != null
-            ? await ServiceRecordService.GetImageSasUrlsAsync(imageIds)
-            : new Dictionary<int, string>();
+        if (loadingImages) return;
+        loadingImages = true;
+        imageError = null;
+        imageSasUrls = new();
+        try
+        {
+            imageIds = await ServiceRecordService.GetServiceRecordImageIdsAsync(Id) ?? new();
+            var failed = 0;
+            foreach (var imageId in imageIds)
+            {
+                try
+                {
+                    var url = await ServiceRecordService.GetImageSasUrlAsync(imageId);
+                    if (!string.IsNullOrWhiteSpace(url)) imageSasUrls[imageId] = url;
+                    else failed++;
+                }
+                catch (HttpRequestException) { failed++; }
+            }
+            if (failed > 0)
+                imageError = $"Kunne ikke hente {failed} av {imageIds.Count} bilder. Prøv igjen. Hvis feilen fortsetter, må Azure-tilgangen på serveren kontrolleres.";
+            else if (imageIds.Count == 0)
+                imageError = "Ingen bilder er registrert på denne servicen.";
+        }
+        catch (Exception) { imageError = "Kunne ikke hente bildene. Kontroller innlogging og forbindelse, og prøv igjen."; }
+        finally { loadingImages = false; }
     }
-
    //  private void OnUsedPartQuantityChanged()
    //  {
    //      foreach (var p in serviceRecord.UsedParts)

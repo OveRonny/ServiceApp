@@ -1,4 +1,5 @@
 @page "/moviedetails/{TmdbId:int}"
+@attribute [Authorize]
 @using ServiceApp.UI.Services.MovieServices
 @using ServiceApp.UI.Models
 @inject IMovieService MovieService
@@ -186,7 +187,7 @@ else
 
     private string? _loadError;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
         await ShowDetails(TmdbId);
     }
@@ -195,6 +196,8 @@ else
     {
         try
         {
+            _loadError = null;
+            selectedMovie = null;
             selectedMovie = await MovieService.GetMovieDetailsAsync(tmdbId);
             if (selectedMovie == null)
                 _loadError = "Fant ikke filmen.";

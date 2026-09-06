@@ -217,8 +217,8 @@ else
                         @foreach (var item in _data.RecentWatches)
                         {
                             var href = item.Type == "Movie"
-                                ? $"moviedetails/{item.TmdbId}"
-                                : $"tv-serie-details/{item.TmdbId}";
+                                ? $"moviedetails/{item.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+                                : $"tv-serie-details/{item.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
                             <NavLink class="recent-card" href="@href">
                                 @if (!string.IsNullOrEmpty(item.PosterUrl))

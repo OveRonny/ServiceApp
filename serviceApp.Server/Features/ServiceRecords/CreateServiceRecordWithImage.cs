@@ -1,4 +1,4 @@
-﻿using serviceApp.Server.Features.Images;
+using serviceApp.Server.Features.Images;
 using System.Text.Json;
 
 namespace serviceApp.Server.Features.ServiceRecords;
@@ -27,32 +27,50 @@ public class CreateServiceRecordWithImage : IEndpointDefinition
             if (command == null)
                 return Results.BadRequest("Invalid service record data.");
 
-            var result = await sender.Send(command, ct);
-            if (result.Failure)
-                return Results.BadRequest(result.Error);
+            var files = form.Files.ToArray();
+            if (files.Length > 10 || files.Sum(f => f.Length) > 25 * 1024 * 1024)
+                return Results.BadRequest("Velg maksimalt 10 bilder, totalt 25 MB per lagring.");
+            if (files.Any(f => f.Length <= 0 || f.Length > 10 * 1024 * 1024 ||
+                !f.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
+                return Results.BadRequest("Velg bildefiler på maksimalt 10 MB hver.");
 
-            var serviceRecordId = result.Value!.Id;
-
-            // Handle image file
-            var file = form.Files.FirstOrDefault();
-            if (file != null && file.Length > 0)
+            var strategy = db.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync<IResult>(async () =>
             {
-                var fileName = Guid.NewGuid() + Path.GetExtension(file.FileName);
-                using var stream = file.OpenReadStream();
-                var url = await blobService.UploadImageAsync(stream, fileName, file.ContentType, ct);
-
-                var image = new ImageFile
+                db.ChangeTracker.Clear();
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                var uploadedNames = new List<string>();
+                try
                 {
-                    Url = url,
-                    EntityType = ImageEntityType.ServiceRecord,
-                    EntityId = serviceRecordId,
-                    UploadedAt = DateTime.UtcNow
-                };
-                db.Add(image);
-                await db.SaveChangesAsync(ct);
-            }
+                    var result = await sender.Send(command, ct);
+                    if (result.Failure) return Results.BadRequest(result.Error);
 
-            return Results.Ok(result.Value);
+                    foreach (var file in files)
+                    {
+                        var fileName = Guid.NewGuid() + Path.GetExtension(file.FileName);
+                        uploadedNames.Add(fileName);
+                        using var stream = file.OpenReadStream();
+                        var url = await blobService.UploadImageAsync(stream, fileName, file.ContentType, ct);
+                        db.Add(new ImageFile
+                        {
+                            Url = url, EntityType = ImageEntityType.ServiceRecord,
+                            EntityId = result.Value!.Id, UploadedAt = DateTime.UtcNow
+                        });
+                    }
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                    return Results.Ok(result.Value);
+                }
+                catch
+                {
+                    foreach (var name in uploadedNames)
+                    {
+                        try { await blobService.DeleteAsync(name, CancellationToken.None); }
+                        catch { /* Preserve the original upload/database failure. */ }
+                    }
+                    throw;
+                }
+            });
         }).RequireAuthorization();
     }
 }

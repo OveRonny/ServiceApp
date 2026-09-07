@@ -1,4 +1,4 @@
-﻿@page "/consumptionrecord/{id:int}"
+@page "/consumptionrecord/{id:int}"
 @page "/consumptionrecord"
 @page "/consumptionrecord/create/vehicle/{vehicleId:int}"
 @using ServiceApp.UI.Shared.Utilities
@@ -21,22 +21,22 @@
 
 				<!-- Kjøretøy -->
 				<div class="cr-field">
-					<label class="cr-label">Kjøretøy</label>
-					<VehicleDropdown @bind-SelectedVehicleId="consumptionRecord.VehicleId" />
+					<label class="cr-label" for="fuel-vehicle">Kjøretøy</label>
+					<VehicleDropdown Id="fuel-vehicle" @bind-SelectedVehicleId="consumptionRecord.VehicleId" />
 				</div>
 
 				<!-- Dato -->
 				<div class="cr-field">
-					<label class="cr-label">Dato</label>
-					<InputDate class="cr-input" @bind-Value="consumptionRecord.Date" />
+					<label class="cr-label" for="fuel-date">Dato</label>
+					<InputDate id="fuel-date" class="cr-input" @bind-Value="consumptionRecord.Date" />
 					<ValidationMessage For="@(() => consumptionRecord.Date)" class="cr-validation" />
 				</div>
 
 				<!-- Liter + Pris side om side -->
 				<div class="cr-row">
 					<div class="cr-field">
-						<label class="cr-label">Antall liter</label>
-						<InputText class="cr-input" @bind-Value="dieselAddedInput" placeholder="f.eks. 45,5" />
+						<label class="cr-label" for="fuel-litres">Antall liter</label>
+						<InputText id="fuel-litres" inputmode="decimal" class="cr-input" @bind-Value="dieselAddedInput" placeholder="f.eks. 45,5" />
 						@if (!string.IsNullOrEmpty(dieselAddedError))
 						{
 							<span class="cr-validation">@dieselAddedError</span>
@@ -44,8 +44,8 @@
 						<ValidationMessage For="@(() => consumptionRecord.DieselAdded)" class="cr-validation" />
 					</div>
 					<div class="cr-field">
-						<label class="cr-label">Pris per liter</label>
-						<InputText class="cr-input" @bind-Value="priceInput" placeholder="f.eks. 19,90" />
+						<label class="cr-label" for="fuel-price">Pris per liter</label>
+						<InputText id="fuel-price" inputmode="decimal" class="cr-input" @bind-Value="priceInput" placeholder="f.eks. 19,90" />
 						@if (!string.IsNullOrEmpty(priceError))
 						{
 							<span class="cr-validation">@priceError</span>
@@ -65,10 +65,16 @@
 
 				<!-- Kilometer -->
 				<div class="cr-field">
-					<label class="cr-label">Kilometerstand</label>
-					<InputNumber class="cr-input" @bind-Value="consumptionRecord.Mileage" placeholder="f.eks. 85000" />
+					<label class="cr-label" for="fuel-mileage">Kilometerstand</label>
+					<InputNumber id="fuel-mileage" min="0" class="cr-input" @bind-Value="consumptionRecord.Mileage" placeholder="f.eks. 85000" />
 					<ValidationMessage For="@(() => consumptionRecord.Mileage)" class="cr-validation" />
 				</div>
+
+                <div class="cr-field">
+                    <label class="cr-label" for="hours">Driftstimer (valgfritt)</label>
+                    <InputNumber id="hours" class="cr-input" min="0" @bind-Value="consumptionRecord.Hours" />
+                    <ValidationMessage For="@(() => consumptionRecord.Hours)" class="cr-validation" />
+                </div>
 
 				<!-- Knapper -->
 				<div class="cr-actions">

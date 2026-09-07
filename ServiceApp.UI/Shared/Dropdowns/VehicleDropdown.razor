@@ -1,6 +1,6 @@
-﻿@inject IVehicleService VehicleService
+@inject IVehicleService VehicleService
 
-<InputSelect @bind-Value="selectedVehicleId" @bind-Value:after="OnInput" class="srf-input">
+<InputSelect id="@Id" @bind-Value="selectedVehicleId" @bind-Value:after="OnInput" class="srf-input">
     <option value="0">Velg kjøretøy</option>
     @foreach (var vehicle in vehicles)
     {
@@ -10,6 +10,7 @@
 
 
 @code {
+    [Parameter] public string? Id { get; set; }
     private List<VehicleModel> vehicles = new List<VehicleModel>();
 
     [Parameter]

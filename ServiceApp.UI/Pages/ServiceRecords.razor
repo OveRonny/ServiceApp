@@ -1,4 +1,4 @@
-﻿@page "/servicerecords/{vehicleId:int}"
+@page "/servicerecords/{vehicleId:int}"
 @inject IServiceRecordService ServiceRecordService
 @inject NavigationManager NavigationManager
 @attribute [Authorize]
@@ -45,6 +45,10 @@
                             <p class="srs-description">@record.Description</p>
                         }
                         <div class="srs-meta">
+                            @if (record.Hours.HasValue)
+                            {
+                                <span class="srs-meta-item">@record.Hours.Value.ToString("N0") timer</span>
+                            }
                             @if (record.Mileage > 0)
                             {
                                 <span class="srs-meta-item">🛣 @record.Mileage.ToString("N0") km</span>

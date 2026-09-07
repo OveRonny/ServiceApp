@@ -1,4 +1,4 @@
-﻿namespace ServiceApp.UI.Models;
+namespace ServiceApp.UI.Models;
 
 public class ServiceRecordModel
 {
@@ -22,7 +22,9 @@ public class ServiceRecordModel
 
     public string? ServiceTypeName { get; set; } = string.Empty;
     public string? VehicleName { get; set; }
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue, ErrorMessage = "Kilometerstand kan ikke være negativ.")]
     public int Mileage { get; set; }
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue, ErrorMessage = "Driftstimer kan ikke være negativt.")]
     public int? Hours { get; set; }
 
     public List<UsedPartModel> UsedParts { get; set; } = new();

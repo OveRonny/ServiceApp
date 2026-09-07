@@ -1,5 +1,5 @@
-using serviceApp.Server.Features.MealPlanning;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using serviceApp.Server.Features.MealPlanning;
 using System.Security.Claims;
 
 namespace serviceApp.Server.Data;
@@ -205,7 +205,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             b.HasIndex(x => new { x.FamilyId, x.FoodStockItemId, x.BestBeforeDate });
             b.HasOne(x => x.FoodStockItem).WithMany(x => x.Batches)
                 .HasForeignKey(x => x.FoodStockItemId).OnDelete(DeleteBehavior.Cascade);
-        });        modelBuilder.Entity<serviceApp.Server.Entities.FoodStorage.FoodStore>(b =>
+        }); modelBuilder.Entity<serviceApp.Server.Entities.FoodStorage.FoodStore>(b =>
         {
             b.HasQueryFilter(x => _familyId != null && x.FamilyId == _familyId);
             b.HasIndex(x => new { x.FamilyId, x.Name }).IsUnique();

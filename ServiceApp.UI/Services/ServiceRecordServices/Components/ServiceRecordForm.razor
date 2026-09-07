@@ -34,6 +34,11 @@
             <label class="srf-label" for="mileage">Kilometerstand</label>
             <InputNumber id="mileage" @bind-Value="serviceRecord.Mileage" class="srf-input" />
         </div>
+        <div class="srf-field">
+            <label class="srf-label" for="hours">Driftstimer (valgfritt)</label>
+            <InputNumber id="hours" @bind-Value="serviceRecord.Hours" class="srf-input" min="0" />
+            <ValidationMessage For="@(() => serviceRecord.Hours)" />
+        </div>
     </div>
 
     <div class="srf-parts">

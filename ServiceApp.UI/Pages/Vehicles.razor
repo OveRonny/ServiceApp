@@ -1,4 +1,4 @@
-﻿@page "/vehicles"
+@page "/vehicles"
 @page "/vehicles/owner/{OwnerId:int}"
 @inject IVehicleService vehicleService
 @inject NavigationManager NavigationManager
@@ -46,6 +46,10 @@
 
                     <!-- Quick action links -->
                     <div class="vehicle-actions">
+                        <a class="v-action" href="mileagehistory/vehicle/@vehicle.Id">
+                            <span class="v-action-icon">📊</span>
+                            <span>Kilometer og timer</span>
+                        </a>
                         <a class="v-action" href="consumptionrecords/@vehicle.Id">
                             <span class="v-action-icon">⛽</span>
                             <span>Forbruk</span>

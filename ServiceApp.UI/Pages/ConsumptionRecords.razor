@@ -1,4 +1,4 @@
-﻿@page "/consumptionrecords/{vehicleId:int}"
+@page "/consumptionrecords/{vehicleId:int}"
 @inject IConsumptionRecordService ConsumptionRecordService
 @inject NavigationManager NavigationManager
 @attribute [Authorize]
@@ -62,6 +62,10 @@
                             <span class="cr-stat-value">@record.Mileage</span>
                         </div>
                         <div class="cr-stat">
+                            <span class="cr-stat-label">Driftstimer</span>
+                            <span class="cr-stat-value">@(record.Hours?.ToString("N0") ?? "–")</span>
+                        </div>
+                        <div class="cr-stat">
                             <span class="cr-stat-label">Kjørte km</span>
                             <span class="cr-stat-value">@record.DrivenKm</span>
                         </div>
@@ -93,6 +97,7 @@
                     <tr>
                         <th>Dato</th>
                         <th class="text-end">Km-stand</th>
+                        <th class="text-end">Driftstimer</th>
                         <th class="text-end">Kjørte km</th>
                         <th class="text-end">Liter</th>
                         <th class="text-end d-none d-lg-table-cell">Pris/l</th>
@@ -107,6 +112,7 @@
                         <tr>
                             <td>@record.Date.ToShortDateString()</td>
                             <td class="text-end">@record.Mileage</td>
+                            <td class="text-end">@(record.Hours?.ToString("N0") ?? "–")</td>
                             <td class="text-end">@record.DrivenKm</td>
                             <td class="text-end">@record.DieselAdded</td>
                             <td class="text-end d-none d-lg-table-cell">@record.DieselPricePerLiter</td>

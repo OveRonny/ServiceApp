@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace ServiceApp.UI.Models;
 
@@ -19,7 +19,9 @@ public class ConsumptionRecordModel
 
     public decimal? DieselConsumption { get; set; }
     [Required]
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue, ErrorMessage = "Kilometerstand kan ikke være negativ.")]
     public int Mileage { get; set; }
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue, ErrorMessage = "Driftstimer kan ikke være negativt.")]
     public int? Hours { get; set; }
 
     public int? DrivenKm { get; set; }

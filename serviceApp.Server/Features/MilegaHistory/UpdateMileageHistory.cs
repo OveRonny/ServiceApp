@@ -1,4 +1,4 @@
-﻿using serviceApp.Server.Features.Autentication;
+using serviceApp.Server.Features.Autentication;
 
 namespace serviceApp.Server.Features.MilegaHistory;
 
@@ -14,6 +14,9 @@ public static class UpdateMileageHistory
             var familyId = await currentUser.GetFamilyIdAsync(cancellationToken);
             if (familyId is null)
                 return Result.Fail("Not authenticated.");
+
+            if (request.Mileage < 0 || request.Hours < 0)
+                return Result.Fail("Målerstander kan ikke være negative.");
 
             var mileage = await context.MileageHistories
                 .Where(m => m.Id == request.Id && m.Vehicle!.FamilyId == familyId

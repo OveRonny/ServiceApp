@@ -1,44 +1,170 @@
-﻿@page "/mileagehistory"
+@page "/mileagehistory"
 @page "/mileagehistory/{Id:int}"
+@page "/mileagehistory/vehicle/{VehicleId:int}"
 @inject IMileageHistoryService MileageHistoryService
+@attribute [Authorize]
 
-<h3>MileageHistory</h3>
+<div class="container my-4">
+    <h3>Kilometer og driftstimer</h3>
+    <p>Registrer kilometerstand og eventuelt timeteller, for eksempel for en ATV.</p>
 
-<EditForm Model="@model" OnValidSubmit="HandleValidSubmit">
-    <DataAnnotationsValidator />
-    <ValidationSummary />
-     <div class="mb-3">
-        <label for="vehicle" class="form-label">Kjøretøy</label>
-        <VehicleDropdown @bind-SelectedVehicleId="model.VehicleId" />
-        <ValidationMessage For="@(() => model.VehicleId)" />
-     </div>
+    @if (error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+    @if (saved)
+    {
+        <div class="alert alert-success" role="status">Målerstandene er lagret.</div>
+    }
 
-    <div class="mb-3">
-        <label for="mileage" class="form-label">Kilometer</label>
-        <InputNumber id="mileage" class="form-control" @bind-Value="model.Mileage" />
-        <ValidationMessage For="@(() => model.Mileage)" />
-    </div>
-    <div class="mb-3">
-        <label for="Hours" class="form-label">Timer</label>
-        <InputNumber id="mileage" class="form-control" @bind-Value="model.Hours" />
-        <ValidationMessage For="@(() => model.Hours)" />
-    </div>
+    <EditForm Model="@model" OnValidSubmit="HandleValidSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div class="mb-3">
+            <label class="form-label">Kjøretøy</label>
+            @if (Id > 0)
+            {
+                <p>Kjøretøyet på den valgte registreringen</p>
+            }
+            else
+            {
+                <VehicleDropdown selectedVehicleId="model.VehicleId" SelectedVehicleIdChanged="SelectVehicle" />
+            }
+            <ValidationMessage For="@(() => model.VehicleId)" />
+        </div>
+        @if (Id == 0)
+        {
+            <div class="mb-3">
+                <label for="recordedDate" class="form-label">Dato</label>
+                <InputDate id="recordedDate" class="form-control" @bind-Value="model.RecordedDate" />
+            </div>
+        }
+        <div class="mb-3">
+            <label for="mileage" class="form-label">Kilometerstand</label>
+            <InputNumber id="mileage" class="form-control" min="0" @bind-Value="model.Mileage" />
+            <ValidationMessage For="@(() => model.Mileage)" />
+        </div>
+        <div class="mb-3">
+            <label for="hours" class="form-label">Driftstimer (valgfritt)</label>
+            <InputNumber id="hours" class="form-control" min="0" @bind-Value="model.Hours" />
+            <ValidationMessage For="@(() => model.Hours)" />
+        </div>
+        <button type="submit" class="btn btn-primary" disabled="@(!canSave || saving)">Lagre</button>
+        <a class="btn btn-secondary" href="/vehicles">Til kjøretøy</a>
+    </EditForm>
 
-    <button type="submit" class="btn btn-primary">Lagre</button>
-</EditForm>
+    @if (history.Count > 0)
+    {
+        <h4 class="mt-4">Historikk</h4>
+        <div class="table-responsive">
+            <table class="table">
+                <thead><tr><th>Dato</th><th>Kilometerstand</th><th>Driftstimer</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var entry in history.OrderByDescending(x => x.RecordedDate).ThenByDescending(x => x.Id))
+                    {
+                        <tr>
+                            <td>@entry.RecordedDate.ToString("dd.MM.yyyy")</td>
+                            <td>@entry.Mileage.ToString("N0") km</td>
+                            <td>@(entry.Hours?.ToString("N0") ?? "–")</td>
+                            <td><a href="/mileagehistory/@entry.Id">Rediger</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
 
 @code {
-    [Parameter]
-    public int VehicleId { get; set; }
-    [Parameter]
-    public int Id { get; set; }
-
+    [Parameter] public int VehicleId { get; set; }
+    [Parameter] public int Id { get; set; }
 
     private MileageHistoryModel model = new();
+    private List<MileageHistoryModel> history = [];
+    private string? error;
+    private bool saved;
+    private bool saving;
+    private bool canSave;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        error = null;
+        saved = false;
+        canSave = false;
+        history = [];
+        model = new() { VehicleId = VehicleId };
+        try
+        {
+            if (Id > 0)
+            {
+                var existing = await MileageHistoryService.GetMileageHistoryById(Id);
+                if (existing is null)
+                {
+                    error = "Registreringen ble ikke funnet.";
+                    return;
+                }
+                model = existing;
+            }
+            await LoadHistory();
+            canSave = true;
+        }
+        catch (HttpRequestException)
+        {
+            error = "Kunne ikke hente målerstandene. Prøv igjen.";
+        }
+    }
+
+    private async Task SelectVehicle(int vehicleId)
+    {
+        model = new() { VehicleId = vehicleId };
+        saved = false;
+        error = null;
+        try
+        {
+            await LoadHistory();
+        }
+        catch (HttpRequestException)
+        {
+            error = "Kunne ikke hente historikken. Prøv igjen.";
+        }
+    }
+
+    private async Task LoadHistory()
+    {
+        history = [];
+        if (model.VehicleId > 0)
+            history = await MileageHistoryService.GetAllMileageHistories(model.VehicleId);
+    }
 
     private async Task HandleValidSubmit()
     {
-        await MileageHistoryService.CreateMileageHistory(model);
+        if (saving || !canSave) return;
+        saving = true;
+        error = null;
+        saved = false;
+        try
+        {
+            if (Id > 0)
+                await MileageHistoryService.UpdateMileageHistory(model);
+            else
+                await MileageHistoryService.CreateMileageHistory(model);
+            saved = true;
+            try
+            {
+                await LoadHistory();
+            }
+            catch (HttpRequestException)
+            {
+                error = "Målerstandene er lagret, men historikken kunne ikke oppdateres.";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            error = "Kunne ikke lagre målerstandene. Prøv igjen.";
+        }
+        finally
+        {
+            saving = false;
+        }
     }
-    
 }

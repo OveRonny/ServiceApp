@@ -1,4 +1,4 @@
-﻿using ServiceApp.UI.Models;
+using ServiceApp.UI.Models;
 using System.Net.Http.Json;
 
 namespace ServiceApp.UI.Services.MileagehistoryServices;
@@ -34,13 +34,15 @@ public class MileageHistoryService(IHttpClientFactory clients) : IMileageHistory
     public async Task CreateMileageHistory(MileageHistoryModel mileageHistoryModel)
     {
         var http = ApiAuthed();
-        await http.PostAsJsonAsync("api/mileagehistory", mileageHistoryModel);
+        using var response = await http.PostAsJsonAsync("api/mileagehistory", mileageHistoryModel);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task UpdateMileageHistory(MileageHistoryModel mileageHistoryModel)
     {
         var http = ApiAuthed();
-        await http.PutAsJsonAsync($"api/mileagehistory/{mileageHistoryModel.Id}", mileageHistoryModel);
+        using var response = await http.PutAsJsonAsync("api/mileagehistory", mileageHistoryModel);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task DeleteMileageHistory(int id)

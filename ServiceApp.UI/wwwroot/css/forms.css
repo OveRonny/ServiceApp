@@ -83,6 +83,31 @@
     resize: vertical;
 }
 
+/* Native mobile date controls must shrink with their field, including WebKit's
+ * internal date editor. Keep the native picker and a full-width touch target. */
+#app input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    min-width: 0;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+
+#app input[type="date"]::-webkit-date-and-time-value {
+    min-width: 0;
+    text-align: start;
+}
+
+#app input[type="date"]::-webkit-datetime-edit {
+    min-width: 0;
+    padding: 0;
+}
+
+#app input[type="date"]::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+}
+
 /* Let the browser draw a legible dark-mode calendar, without double inversion. */
 #app input::-webkit-calendar-picker-indicator {
     filter: none;

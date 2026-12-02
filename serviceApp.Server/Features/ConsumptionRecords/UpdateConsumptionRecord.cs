@@ -65,7 +65,12 @@ public static class UpdateConsumptionRecord
 
             mileage.Mileage = request.Mileage;
             mileage.Hours = request.Hours;
-            mileage.RecordedDate = DateTime.Now;
+            // The mileage entry belongs to the consumption record's date. Using
+            // DateTime.Now here moves an edited historical entry to the end of
+            // the mileage history and makes per-km consumption use the wrong
+            // previous mileage (or no previous mileage at all).
+            mileage.VehicleId = request.VehicleId;
+            mileage.RecordedDate = request.Date;
 
             context.MileageHistories.Update(mileage);
             await context.SaveChangesAsync(cancellationToken);

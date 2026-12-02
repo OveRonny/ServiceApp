@@ -27,10 +27,15 @@ public class ConsumptionRecord
     {
         if (MileageHistory?.Vehicle == null) return null;
 
-        var previousMileage = MileageHistory.Vehicle.MileageHistories
-        .Where(m => m.RecordedDate < MileageHistory.RecordedDate)
-        .OrderByDescending(m => m.RecordedDate)
-        .FirstOrDefault();
+        var orderedHistory = MileageHistory.Vehicle.MileageHistories
+            .OrderBy(m => m.RecordedDate)
+            .ThenBy(m => m.Id)
+            .ToList();
+
+        var currentIndex = orderedHistory.FindIndex(m => m.Id == MileageHistory.Id);
+        var previousMileage = currentIndex > 0
+            ? orderedHistory[currentIndex - 1]
+            : null;
 
         if (previousMileage == null) return null;
 

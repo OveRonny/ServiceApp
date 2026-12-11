@@ -25,6 +25,10 @@ Equal(0, mismatch.Available, "Do not convert packages to kilograms");
 var automatic = MealStockCalculator.Calculate([new(null, " ris ", 2, "kg"), new(1, "Ris", 500, "g")], stock).Single();
 Equal(1500, automatic.Missing, "Unique name match combines with linked needs before deducting stock");
 Equal(1, automatic.ProductId ?? 0, "Automatic match keeps the product ID");
+var mince = MealStockCalculator.Calculate([new(null, "kjøttdeig", 1, "stk")],
+    [new StockAmount(7, "Kjøttdeig 1Kg", 1, "stk")]).Single();
+Equal(1, mince.Available, "Product name with trailing pack size matches ingredient");
+Equal(0, mince.Missing, "Matching pack in stock removes shortage");
 var ambiguous = MealStockCalculator.Calculate([new(null, "Ris", 2, "kg")],
     stock.Append(new StockAmount(3, "Ris", 1, "kg"))).Single();
 Equal(2000, ambiguous.Missing, "Ambiguous names leave stock untouched");

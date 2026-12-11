@@ -56,11 +56,14 @@ public static class MealStockCalculator
     {
         var inventory = stock.ToList();
         var productsByName = inventory.ToLookup(item => item.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+        var productsByBaseName = inventory.ToLookup(item => WithoutPackageSize(item.Name), StringComparer.OrdinalIgnoreCase);
         return needs.Select(need =>
             {
                 if (!need.ProductId.HasValue)
                 {
-                    var candidates = productsByName[need.Name.Trim()].Select(item => item.ProductId).Distinct().Take(2).ToArray();
+                    var name = need.Name.Trim();
+                    var matches = productsByName.Contains(name) ? productsByName[name] : productsByBaseName[WithoutPackageSize(name)];
+                    var candidates = matches.Select(item => item.ProductId).Distinct().Take(2).ToArray();
                     if (candidates.Length == 1)
                         need = need with { ProductId = candidates[0] };
                 }
@@ -79,6 +82,11 @@ public static class MealStockCalculator
                     Math.Max(0, required - available), group.Key.Unit, first.ProductId.HasValue, mismatch);
             }).OrderBy(n => n.Name).ToList();
     }
+
+    private static string WithoutPackageSize(string name) =>
+        System.Text.RegularExpressions.Regex.Replace(name.Trim(),
+            @"\s+[0-9]+(?:[.,][0-9]+)?\s*(?:kg|g|ml|dl|cl|l|stk)$", "",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public static IEnumerable<IngredientNeed> ForRecipe(RecipeDto recipe, int servings) => recipe.Ingredients
         .Select(i => new IngredientNeed(i.ProductId, i.Name, i.Quantity * servings / recipe.Servings, i.Unit));

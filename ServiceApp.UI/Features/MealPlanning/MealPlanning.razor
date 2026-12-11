@@ -260,7 +260,7 @@
             if (unit.Unit == stockUnit.Unit)
                 unitPrice = price * unit.Factor / stockUnit.Factor;
         }
-        return new(item.Name, decimal.Ceiling(item.Missing * 1000) / 1000, item.Unit,
+        return new(match?.Product.Name ?? item.Name, decimal.Ceiling(item.Missing * 1000) / 1000, item.Unit,
             Category: match?.Category, EstimatedUnitPrice: unitPrice);
     }
     private sealed record SavedAiShoppingList(string Name, string Content, DateTime CreatedAt);

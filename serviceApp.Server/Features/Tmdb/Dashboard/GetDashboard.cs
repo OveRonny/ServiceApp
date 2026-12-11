@@ -49,6 +49,14 @@ public static class GetDashboard
         int? InsuranceAnnualLimit,
         int? InsuranceUsedKm,
         int? InsuranceRemainingKm
+        ,List<FuelHistoryDto> FuelHistory
+    );
+
+    public record FuelHistoryDto(
+        DateTime Date,
+        int Mileage,
+        decimal Liters,
+        decimal? LitersPerMil
     );
 
     // ── Recent watches ───────────────────────────────────────────────────────
@@ -189,6 +197,7 @@ public static class GetDashboard
                 lastServiceByVehicle.TryGetValue(v.Id, out var lastService);
 
                 insuranceByVehicle.TryGetValue(v.Id, out var insurance);
+                var fuelHistory = BuildFuelHistory(allConsumptionRecords.Where(c => c.VehicleId == v.Id));
                 int? insuranceUsed = null;
                 int? insuranceRemaining = null;
                 if (insurance is not null)
@@ -213,7 +222,8 @@ public static class GetDashboard
                     InsuranceCompany: insurance?.CompanyName,
                     InsuranceAnnualLimit: insurance?.AnnualMileageLimit,
                     InsuranceUsedKm: insuranceUsed,
-                    InsuranceRemainingKm: insuranceRemaining
+                    InsuranceRemainingKm: insuranceRemaining,
+                    FuelHistory: fuelHistory
                 );
             }).ToList();
 
@@ -259,6 +269,30 @@ public static class GetDashboard
                 .ToList();
 
             return Result.Ok(new DashboardDto(movieStats, tvStats, vehicleStats, recentWatches));
+        }
+
+        private static List<FuelHistoryDto> BuildFuelHistory(IEnumerable<ConsumptionRecord> records)
+        {
+            var ordered = records
+                .Where(record => record.MileageHistory?.Mileage is > 0 && record.DieselAdded > 0)
+                .OrderBy(record => record.Date)
+                .ToList();
+
+            var result = new List<FuelHistoryDto>();
+            for (var index = 0; index < ordered.Count; index++)
+            {
+                var record = ordered[index];
+                var mileage = record.MileageHistory!.Mileage;
+                var previousMileage = index > 0 ? ordered[index - 1].MileageHistory!.Mileage : 0;
+                var drivenKm = mileage - previousMileage;
+                result.Add(new FuelHistoryDto(
+                    record.Date,
+                    mileage,
+                    record.DieselAdded,
+                    drivenKm > 0 ? record.DieselAdded / (drivenKm / 10m) : null));
+            }
+
+            return result;
         }
     }
 

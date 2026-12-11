@@ -551,3 +551,11 @@
 .food-summary-item.is-expired strong {
     color: #fca5a5;
 }
+
+/* Midlertidig tom arbeidsflate for nytt dashboard */
+.dashboard-page > .stat-grid,
+.dashboard-page > .dashboard-chart-grid,
+.dashboard-page > .dashboard-section-heading,
+.dashboard-page > .dashboard-lower {
+    display: none !important;
+}

@@ -34,13 +34,6 @@ public static class GetAllConsumptionRecord
             DateTime? start = request.StartDate?.Date;
             DateTime? endExclusive = request.EndDate?.Date.AddDays(1);
 
-            if (!start.HasValue && !endExclusive.HasValue)
-            {
-                var today = DateTime.Today;
-                start = today;
-                endExclusive = today.AddDays(1);
-            }
-
             if (start.HasValue)
             {
                 query = query.Where(c => c.Date >= start.Value);

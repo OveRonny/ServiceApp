@@ -48,9 +48,7 @@ public sealed class VehicleServiceSummaryService(
         request.Headers.Add("api-key", options.ApiKey);
         using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
         var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"Azure OpenAI svarte med HTTP {(int)response.StatusCode}.");
-        using var json = JsonDocument.Parse(responseText);
-        return json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "AI-en returnerte ingen analyse.";
+        return ExtractAssistantContent(response, responseText);
     }
 
     public async Task<string> CreateConsumptionAnalysisAsync(IReadOnlyList<ConsumptionAnalysisPoint> points, CancellationToken cancellationToken)
@@ -79,11 +77,7 @@ public sealed class VehicleServiceSummaryService(
         request.Headers.Add("api-key", options.ApiKey);
         using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
         var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Azure OpenAI svarte med HTTP {(int)response.StatusCode}.");
-        using var json = JsonDocument.Parse(responseText);
-        return json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()
-            ?? "AI-en returnerte ingen analyse.";
+        return ExtractAssistantContent(response, responseText);
     }
 
     public async Task<string?> CreateAsync(int vehicleId, CancellationToken cancellationToken)
@@ -152,8 +146,45 @@ public sealed class VehicleServiceSummaryService(
             };
             throw new InvalidOperationException(detail);
         }
-        using var json = JsonDocument.Parse(responseText);
-        return json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+        return ExtractAssistantContent(response, responseText);
+    }
+
+    private static string ExtractAssistantContent(HttpResponseMessage response, string responseText)
+    {
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Azure OpenAI svarte med HTTP {(int)response.StatusCode}.");
+
+        if (string.IsNullOrWhiteSpace(responseText))
+            throw new InvalidOperationException("Azure OpenAI returnerte et tomt svar. Kontroller deployment, API-versjon og Azure-logger.");
+
+        try
+        {
+            using var json = JsonDocument.Parse(responseText);
+            var root = json.RootElement;
+            if (root.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
+            {
+                var message = choices[0].GetProperty("message");
+                if (message.TryGetProperty("content", out var content))
+                {
+                    if (content.ValueKind == JsonValueKind.String)
+                        return content.GetString() ?? "AI-en returnerte ingen analyse.";
+
+                    if (content.ValueKind == JsonValueKind.Array)
+                    {
+                        var text = string.Join("", content.EnumerateArray()
+                            .Where(item => item.TryGetProperty("text", out _))
+                            .Select(item => item.GetProperty("text").GetString()));
+                        return string.IsNullOrWhiteSpace(text) ? "AI-en returnerte ingen analyse." : text;
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            throw new InvalidOperationException("Azure OpenAI returnerte et ugyldig svar. Kontroller deployment og API-versjon.");
+        }
+
+        throw new InvalidOperationException("Azure OpenAI returnerte ingen tekst i svaret.");
     }
 }
 

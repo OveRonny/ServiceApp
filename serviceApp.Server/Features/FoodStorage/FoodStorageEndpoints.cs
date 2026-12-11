@@ -13,6 +13,7 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
         group.MapGet("/products/barcode/{barcode}", LookupBarcodeAsync);
         group.MapPost("/products/manual", CreateManualProductAsync);
         group.MapGet("/stock", GetStockAsync);
+        group.MapPost("/sample-data", CreateSampleDataAsync);
         group.MapPost("/stock", CreateStockItemAsync);
         group.MapPost("/stock/{id:int}/price", RecordStockPriceAsync);
         group.MapPut("/stock/{id:int}", UpdateStockItemAsync);
@@ -118,6 +119,53 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
             return ToDto(item, latestPurchase?.UnitPrice, latestPurchase?.FoodStoreId);
         }).ToList();
         return Results.Ok(stock);
+    }
+
+    private static async Task<IResult> CreateSampleDataAsync(ApplicationDbContext db, ICurrentUser currentUser, CancellationToken cancellationToken)
+    {
+        var familyId = await currentUser.GetFamilyIdAsync(cancellationToken);
+        if (familyId is null) return Results.Unauthorized();
+
+        var samples = new[]
+        {
+            (Name: "Kyllingfilet", Quantity: 2m, Unit: "stk", Minimum: 1m, Days: 2),
+            (Name: "Ris", Quantity: 1m, Unit: "kg", Minimum: 1m, Days: 365),
+            (Name: "Paprika", Quantity: 3m, Unit: "stk", Minimum: 2m, Days: 5),
+            (Name: "Matfløte", Quantity: 1m, Unit: "stk", Minimum: 1m, Days: 4),
+            (Name: "Tomatbønner", Quantity: 0m, Unit: "bokser", Minimum: 2m, Days: 180),
+            (Name: "Hvetemel", Quantity: 2m, Unit: "kg", Minimum: 1m, Days: 240)
+        };
+
+        var created = 0;
+        foreach (var sample in samples)
+        {
+            var product = await db.FoodProducts.SingleOrDefaultAsync(x => x.Name == sample.Name, cancellationToken);
+            if (product is null)
+            {
+                product = new FoodProduct { Name = sample.Name, Source = "Sample data" };
+                db.FoodProducts.Add(product);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            var exists = await db.FoodStockItems.AnyAsync(x => x.FamilyId == familyId.Value && x.FoodProductId == product.Id, cancellationToken);
+            if (exists) continue;
+
+            db.FoodStockItems.Add(new FoodStockItem
+            {
+                FamilyId = familyId.Value,
+                FoodProductId = product.Id,
+                Quantity = sample.Quantity,
+                MinimumQuantity = sample.Minimum,
+                Unit = sample.Unit,
+                Location = "Matlager",
+                BestBeforeDate = DateOnly.FromDateTime(DateTime.Today.AddDays(sample.Days)),
+                PurchasedDate = DateOnly.FromDateTime(DateTime.Today)
+            });
+            created++;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new { created });
     }
 
     private static async Task<IResult> CreateStockItemAsync(CreateFoodStockItemRequest request,

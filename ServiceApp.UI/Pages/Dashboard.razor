@@ -98,6 +98,7 @@ else
                 <div class="family-card-heading"><span>🥫</span><div><h2>Matlager</h2><small>Rask status</small></div><NavLink href="/food-storage">Åpne</NavLink></div>
                 <div class="family-card-main"><strong>@TotalFoodStockValue.ToString("N2") kr</strong><small>lagerverdi</small></div>
                 <div class="family-card-stats"><span><b>@FoodInStockCount</b><small>på lager</small></span><span><b>@FoodOutOfStockCount</b><small>tomt</small></span><span><b>@FoodBelowMinimumCount</b><small>under min.</small></span></div>
+                <button class="food-sample-button" type="button" @onclick="AddFoodSampleDataAsync" disabled="@_foodSampleLoading">@( _foodSampleLoading ? "Legger inn..." : "Legg inn eksempeldata")</button>
                 <button class="food-ai-button" type="button" @onclick="AnalyzeFoodStorageAsync" disabled="@_foodAiLoading">✨ @(_foodAiLoading ? "Finner oppskrifter..." : "Finn oppskrifter fra lageret")</button>
                 @if (!string.IsNullOrWhiteSpace(_foodAiAnalysis))
                 {
@@ -387,6 +388,7 @@ else
     private bool _foodLoading = true;
     private bool _foodAiLoading;
     private string? _foodAiAnalysis;
+    private bool _foodSampleLoading;
 
     protected override async Task OnInitializedAsync()
     {
@@ -489,6 +491,22 @@ else
         finally
         {
             _foodAiLoading = false;
+        }
+    }
+
+    private async Task AddFoodSampleDataAsync()
+    {
+        if (_foodSampleLoading) return;
+        _foodSampleLoading = true;
+        try
+        {
+            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsync("api/food-storage/sample-data", null);
+            if (response.IsSuccessStatusCode)
+                _foodStock = await FoodStorageService.GetStockAsync();
+        }
+        finally
+        {
+            _foodSampleLoading = false;
         }
     }
 

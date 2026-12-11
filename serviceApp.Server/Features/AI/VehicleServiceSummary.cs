@@ -35,7 +35,7 @@ public sealed class VehicleServiceSummaryService(
         {
             messages = new object[]
             {
-                new { role = "system", content = "Du leser norske dagligvarekvitteringer. Returner kun gyldig JSON uten markdown i formatet {\"storeName\":string|null,\"purchaseDate\":\"yyyy-MM-dd\"|null,\"items\":[{\"name\":string,\"quantity\":number,\"unit\":string,\"totalPrice\":number|null}]}. Ta kun med faktiske varer, ikke pant eller rabatter som egne varer. Ikke gjett uklare varer eller tall. Bruk quantity 1 og unit stk når antall ikke kan leses." },
+                new { role = "system", content = "Du leser norske dagligvarekvitteringer. Returner kun gyldig JSON uten markdown i formatet {\"storeName\":string|null,\"purchaseDate\":\"yyyy-MM-dd\"|null,\"items\":[{\"name\":string,\"quantity\":number,\"unit\":string,\"totalPrice\":number|null,\"category\":string|null}]}. Foreslå en enkel kategori som Frukt og grønt, Kjøtt og fisk, Meieri, Drikke, Snacks, Tørrvarer eller Annet. Ta kun med faktiske varer, ikke pant eller rabatter som egne varer. Ikke gjett uklare varer eller tall. Bruk quantity 1 og unit stk når antall ikke kan leses." },
                 new { role = "user", content = new object[]
                 {
                     new { type = "text", text = "Les denne kvitteringen og hent ut varene." },

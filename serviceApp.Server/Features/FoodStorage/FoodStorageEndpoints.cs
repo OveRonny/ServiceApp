@@ -169,15 +169,20 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
         return Results.Ok(new { created });
     }
 
-    private sealed record ReceiptImportItem(string Name, decimal Quantity, string Unit, decimal? TotalPrice, DateOnly? PurchasedDate);
+    private sealed record ReceiptImportItem(string Name, decimal Quantity, string Unit, decimal? TotalPrice, DateOnly? PurchasedDate, string? Category);
+    private sealed record ReceiptImportRequest(int? FoodStoreId, IReadOnlyList<ReceiptImportItem> Items);
 
-    private static async Task<IResult> ImportReceiptItemsAsync(IReadOnlyList<ReceiptImportItem> items, ApplicationDbContext db, ICurrentUser currentUser, CancellationToken cancellationToken)
+    private static async Task<IResult> ImportReceiptItemsAsync(ReceiptImportRequest request, ApplicationDbContext db, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         var familyId = await currentUser.GetFamilyIdAsync(cancellationToken);
         if (familyId is null) return Results.Unauthorized();
         var imported = 0;
         FoodStore? receiptStore = null;
-        if (items.Any(item => item.TotalPrice is > 0))
+        if (request.FoodStoreId is int storeId && !await db.FoodStores.AnyAsync(x => x.Id == storeId && x.FamilyId == familyId.Value, cancellationToken))
+            return Results.BadRequest("Butikken finnes ikke for familien.");
+        if (request.FoodStoreId is int selectedStoreId)
+            receiptStore = await db.FoodStores.SingleAsync(x => x.Id == selectedStoreId && x.FamilyId == familyId.Value, cancellationToken);
+        else if (request.Items.Any(item => item.TotalPrice is > 0))
         {
             receiptStore = await db.FoodStores.SingleOrDefaultAsync(x => x.FamilyId == familyId.Value && x.Name == "Kvittering", cancellationToken);
             if (receiptStore is null)
@@ -187,7 +192,7 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
                 await db.SaveChangesAsync(cancellationToken);
             }
         }
-        foreach (var input in items.Where(x => !string.IsNullOrWhiteSpace(x.Name) && x.Quantity > 0))
+        foreach (var input in request.Items.Where(x => !string.IsNullOrWhiteSpace(x.Name) && x.Quantity > 0))
         {
             var product = await db.FoodProducts.SingleOrDefaultAsync(x => x.Name == input.Name.Trim(), cancellationToken);
             if (product is null)
@@ -196,14 +201,27 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
                 db.FoodProducts.Add(product);
                 await db.SaveChangesAsync(cancellationToken);
             }
+            int? categoryId = null;
+            if (!string.IsNullOrWhiteSpace(input.Category))
+            {
+                var category = await db.FoodCategories.SingleOrDefaultAsync(x => x.FamilyId == familyId.Value && x.Name == input.Category.Trim(), cancellationToken);
+                if (category is null)
+                {
+                    category = new FoodCategory { FamilyId = familyId.Value, Name = input.Category.Trim() };
+                    db.FoodCategories.Add(category);
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+                categoryId = category.Id;
+            }
             var stock = await db.FoodStockItems.SingleOrDefaultAsync(x => x.FamilyId == familyId.Value && x.FoodProductId == product.Id, cancellationToken);
             if (stock is null)
             {
-                db.FoodStockItems.Add(new FoodStockItem { FamilyId = familyId.Value, FoodProductId = product.Id, Quantity = input.Quantity, Unit = input.Unit, Location = "Matlager", PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today) });
+                db.FoodStockItems.Add(new FoodStockItem { FamilyId = familyId.Value, FoodProductId = product.Id, FoodCategoryId = categoryId, Quantity = input.Quantity, Unit = input.Unit, Location = "Matlager", PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today) });
             }
             else
             {
                 stock.Quantity += input.Quantity;
+                stock.FoodCategoryId ??= categoryId;
                 stock.PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today);
                 stock.UpdatedAt = DateTimeOffset.UtcNow;
             }

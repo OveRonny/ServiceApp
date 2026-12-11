@@ -33,11 +33,12 @@
             }
             @if (_receiptItems.Count > 0)
             {
+                <div class="row g-2 mt-3"><div class="col-md-5"><label class="form-label">Butikk</label><select class="form-select" @bind="_receiptStoreId"><option value="">Velg butikk</option>@foreach (var store in _stores){<option value="@store.Id">@store.Name</option>}</select></div><div class="col-md-7"><div class="form-text mt-md-4">AI foreslår kategori. Du kan kontrollere varene før lagring.</div></div></div>
                 <div class="table-responsive mt-3">
-                    <table class="table table-sm align-middle"><thead><tr><th>Ta med</th><th>Vare</th><th>Antall</th><th>Enhet</th><th>Pris</th></tr></thead><tbody>
+                    <table class="table table-sm align-middle"><thead><tr><th>Ta med</th><th>Vare</th><th>Antall</th><th>Enhet</th><th>Kategori</th><th>Pris</th></tr></thead><tbody>
                     @foreach (var item in _receiptItems)
                     {
-                        <tr><td><InputCheckbox @bind-Value="item.Include" /></td><td><InputText class="form-control form-control-sm" @bind-Value="item.Name" /></td><td><InputNumber class="form-control form-control-sm" @bind-Value="item.Quantity" /></td><td><InputText class="form-control form-control-sm" @bind-Value="item.Unit" /></td><td>@(item.TotalPrice?.ToString("N2") ?? "–") kr</td></tr>
+                        <tr><td><InputCheckbox @bind-Value="item.Include" /></td><td><InputText class="form-control form-control-sm" @bind-Value="item.Name" /></td><td><InputNumber class="form-control form-control-sm" @bind-Value="item.Quantity" /></td><td><InputText class="form-control form-control-sm" @bind-Value="item.Unit" /></td><td><InputText class="form-control form-control-sm" @bind-Value="item.Category" /></td><td>@(item.TotalPrice?.ToString("N2") ?? "–") kr</td></tr>
                     }
                     </tbody></table>
                     <button class="btn btn-success" type="button" @onclick="ImportReceiptItemsAsync" disabled="@_receiptImporting">@( _receiptImporting ? "Lagrer..." : "Legg valgte varer på lager")</button>
@@ -225,10 +226,16 @@
     private List<ReceiptItemDraft> _receiptItems = [];
     private bool _receiptImporting;
     private string? _receiptPurchaseDate;
+    private int? _receiptStoreId;
+    private IReadOnlyList<FoodStoreModel> _stores = [];
 
     private bool showMissingPrices;
     private bool isOpeningInventory;
-    protected override async Task OnInitializedAsync() => await ReloadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _stores = await FoodStorageService.GetStoresAsync();
+        await ReloadAsync();
+    }
 
     private async Task AnalyzeReceiptAsync(InputFileChangeEventArgs args)
     {
@@ -266,7 +273,7 @@
                     var parsed = string.IsNullOrWhiteSpace(receiptJson) ? null : JsonSerializer.Deserialize<ReceiptPayload>(receiptJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                     if (parsed?.Items is { Count: > 0 })
                     {
-                        _receiptItems = parsed.Items.Select(item => new ReceiptItemDraft(item.Name, item.Quantity, item.Unit, item.TotalPrice)).ToList();
+                        _receiptItems = parsed.Items.Select(item => new ReceiptItemDraft(item.Name, item.Quantity, item.Unit, item.TotalPrice, item.Category)).ToList();
                         _receiptPurchaseDate = parsed.PurchaseDate;
                     }
                     else
@@ -290,14 +297,15 @@
 
     private sealed record ReceiptAnalysisResponse([property: JsonPropertyName("analysis")] string? Analysis);
     private sealed record ReceiptPayload(string? StoreName, string? PurchaseDate, List<ReceiptItem> Items);
-    private sealed record ReceiptItem(string Name, decimal Quantity, string Unit, decimal? TotalPrice);
-    private sealed class ReceiptItemDraft(string name, decimal quantity, string unit, decimal? totalPrice)
+    private sealed record ReceiptItem(string Name, decimal Quantity, string Unit, decimal? TotalPrice, string? Category);
+    private sealed class ReceiptItemDraft(string name, decimal quantity, string unit, decimal? totalPrice, string? category)
     {
         public bool Include { get; set; } = true;
         public string Name { get; set; } = name;
         public decimal Quantity { get; set; } = quantity;
         public string Unit { get; set; } = unit;
         public decimal? TotalPrice { get; set; } = totalPrice;
+        public string? Category { get; set; } = category;
     }
 
     private async Task ImportReceiptItemsAsync()
@@ -306,13 +314,13 @@
             ? parsedPurchaseDate
             : DateOnly.FromDateTime(DateTime.Today);
         var items = _receiptItems.Where(item => item.Include && !string.IsNullOrWhiteSpace(item.Name) && item.Quantity > 0)
-            .Select(item => new { item.Name, item.Quantity, item.Unit, item.TotalPrice, PurchasedDate = purchaseDate })
+            .Select(item => new { item.Name, item.Quantity, item.Unit, item.TotalPrice, item.Category, PurchasedDate = purchaseDate })
             .ToList();
         if (items.Count == 0) return;
         _receiptImporting = true;
         try
         {
-            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsJsonAsync("api/food-storage/receipt-import", items);
+            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsJsonAsync("api/food-storage/receipt-import", new { FoodStoreId = _receiptStoreId, Items = items });
             if (response.IsSuccessStatusCode)
             {
                 _receiptItems = [];

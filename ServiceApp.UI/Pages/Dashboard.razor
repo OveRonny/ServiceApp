@@ -2,8 +2,12 @@
 @using ServiceApp.UI.Services
 @using ServiceApp.UI.Features.FoodStorage.Models
 @using ServiceApp.UI.Features.FoodStorage.Services
+@using ServiceApp.UI.Features.MealPlanning
+@using Progorb.MealPlanning
+@using System.Text.RegularExpressions
 @inject IHttpClientFactory HttpFactory
 @inject IFoodStorageService FoodStorageService
+@inject MealPlanningService MealPlanningService
 
 @if (_loading)
 {
@@ -110,7 +114,14 @@ else
                 <button class="food-ai-button" type="button" @onclick="AnalyzeFoodStorageAsync" disabled="@_foodAiLoading">✨ @(_foodAiLoading ? "Finner oppskrifter..." : "Finn oppskrifter fra lageret")</button>
                 @if (!string.IsNullOrWhiteSpace(_foodAiAnalysis))
                 {
-                    <div class="food-ai-result"><strong>Oppskrifter for @_foodAiDate.ToString("dddd d. MMMM") (@_foodAiMeal)</strong><p>@_foodAiAnalysis</p><NavLink class="btn btn-sm btn-outline-primary" href="@($"/food-meal-plan?date={_foodAiDate:yyyy-MM-dd}&meal={Uri.EscapeDataString(_foodAiMeal)}")">Åpne matplan for dagen</NavLink></div>
+                    <div class="food-ai-result"><strong>Oppskrifter for @_foodAiDate.ToString("dddd d. MMMM") (@_foodAiMeal)</strong><p>@_foodAiAnalysis</p>
+                        @if (AiRecipeOptions.Count > 0)
+                        {
+                            <div class="food-ai-options"><strong>Velg ett forslag:</strong>@foreach (var option in AiRecipeOptions)
+                            { <button class="btn btn-sm btn-outline-light" type="button" @onclick="() => ChooseAiRecipeAsync(option)">@option.Number. @option.Name</button> }</div>
+                        }
+                        <NavLink class="btn btn-sm btn-outline-primary" href="@($"/food-meal-plan?date={_foodAiDate:yyyy-MM-dd}&meal={Uri.EscapeDataString(_foodAiMeal)}")">Åpne matplan for dagen</NavLink>
+                    </div>
                 }
             </section>
             <section class="dashboard-family-card">
@@ -399,6 +410,8 @@ else
     private bool _foodSampleLoading;
     private DateOnly _foodAiDate = DateOnly.FromDateTime(DateTime.Today);
     private string _foodAiMeal = "Middag";
+    private bool _foodAiSaving;
+    private List<AiRecipeOption> AiRecipeOptions => ParseAiRecipeOptions(_foodAiAnalysis);
 
     protected override async Task OnInitializedAsync()
     {
@@ -503,6 +516,47 @@ else
             _foodAiLoading = false;
         }
     }
+
+    private async Task ChooseAiRecipeAsync(AiRecipeOption option)
+    {
+        if (_foodAiSaving) return;
+        _foodAiSaving = true;
+        try
+        {
+            var recipe = await MealPlanningService.SaveRecipe(null, new RecipeInput
+            {
+                Name = option.Name,
+                Description = $"AI-forslag for {_foodAiMeal.ToLowerInvariant()}.",
+                Instructions = option.Text,
+                Servings = 4,
+                Ingredients = new List<IngredientInput>()
+            });
+            if (recipe is null) throw new InvalidOperationException("Oppskriften ble ikke lagret.");
+            await MealPlanningService.SaveMeal(null, new MealInput { RecipeId = recipe.Id, Date = _foodAiDate, Meal = _foodAiMeal, Servings = 4 });
+            _foodAiAnalysis = $"{option.Name} er lagret og lagt til på {_foodAiDate:dd.MM.yyyy} som {_foodAiMeal.ToLowerInvariant()}.";
+        }
+        catch (Exception ex) { _foodAiAnalysis = $"Kunne ikke legge til oppskriften: {ex.Message}"; }
+        finally { _foodAiSaving = false; }
+    }
+
+    private static List<AiRecipeOption> ParseAiRecipeOptions(string? analysis)
+    {
+        if (string.IsNullOrWhiteSpace(analysis)) return [];
+        var matches = Regex.Matches(analysis, @"(?m)^\s*(\d+)\.\s*\*\*(.+?)\*\*\s*$|(?m)^\s*(\d+)\.\s*\*\*(.+?)\*\*", RegexOptions.Multiline);
+        var options = new List<AiRecipeOption>();
+        for (var i = 0; i < matches.Count && options.Count < 5; i++)
+        {
+            var match = matches[i];
+            var number = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[3].Value;
+            var name = match.Groups[2].Success ? match.Groups[2].Value : match.Groups[4].Value;
+            var start = match.Index;
+            var end = i + 1 < matches.Count ? matches[i + 1].Index : analysis.Length;
+            options.Add(new AiRecipeOption(int.Parse(number), name.Trim(), analysis[start..end].Trim()));
+        }
+        return options;
+    }
+
+    private sealed record AiRecipeOption(int Number, string Name, string Text);
 
     private async Task AddFoodSampleDataAsync()
     {

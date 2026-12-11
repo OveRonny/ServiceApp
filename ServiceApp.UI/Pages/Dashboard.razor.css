@@ -635,6 +635,9 @@
 .food-ai-planning-options .form-control,
 .food-ai-planning-options .form-select { min-width: 0; }
 
+.food-ai-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; align-items: center; }
+.food-ai-options > strong { width: 100%; font-size: .8rem; }
+
 @media (max-width: 575.98px) {
     .food-ai-planning-options { grid-template-columns: 1fr 1fr; }
 }

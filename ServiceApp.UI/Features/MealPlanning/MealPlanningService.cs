@@ -16,15 +16,16 @@ public sealed class MealPlanningService(IHttpClientFactory clients)
         var url = FormattableString.Invariant($"api/meal-planning/plan?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
         return await http.GetFromJsonAsync<List<MealDto>>(url) ?? new();
     }
-    public async Task SaveRecipe(int? id, RecipeInput input) => await Send("recipes", id, input);
-    public async Task SaveMeal(int? id, MealInput input) => await Send("plan", id, input);
-    private async Task Send<T>(string resource, int? id, T input)
+    public async Task<RecipeDto?> SaveRecipe(int? id, RecipeInput input) => await Send<RecipeInput, RecipeDto>("recipes", id, input);
+    public async Task SaveMeal(int? id, MealInput input) => await Send<MealInput, MealDto>("plan", id, input);
+    private async Task<TResponse?> Send<TRequest, TResponse>(string resource, int? id, TRequest input)
     {
         using var http = clients.CreateClient("ApiAuthed");
         using var response = id.HasValue
             ? await http.PutAsJsonAsync($"api/meal-planning/{resource}/{id}", input)
             : await http.PostAsJsonAsync($"api/meal-planning/{resource}", input);
         await Check(response);
+        return await response.Content.ReadFromJsonAsync<TResponse>();
     }
     public async Task Delete(string resource, int id)
     {

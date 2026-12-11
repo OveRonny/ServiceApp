@@ -59,31 +59,6 @@ else
 
         <div class="dashboard-content-grid">
             <section class="dashboard-content-panel">
-                <div class="content-panel-heading">
-                    <div><h2>Kommende oppgaver</h2><p>Ting som kan følges opp</p></div>
-                    <span class="task-count">@DashboardAlertCount</span>
-                </div>
-                <div class="task-list">
-                    @if (FoodBelowMinimumCount > 0)
-                    {
-                        <NavLink href="/food-shopping-list" class="task-item task-item--warning"><span>🛒</span><div><strong>Handleliste trenger oppfølging</strong><small>@FoodBelowMinimumCount varetyper under minimum</small></div><b>→</b></NavLink>
-                    }
-                    @if (FoodExpiringSoonCount > 0 || FoodFrozenExpiringSoonCount > 0)
-                    {
-                        <NavLink href="/food-storage" class="task-item task-item--warning"><span>⏳</span><div><strong>Matvarer nærmer seg utløpsdato</strong><small>@(FoodExpiringSoonCount + FoodFrozenExpiringSoonCount) partier bør sjekkes</small></div><b>→</b></NavLink>
-                    }
-                    @if (FoodFrozenExpiredCount > 0)
-                    {
-                        <NavLink href="/food-storage" class="task-item task-item--danger"><span>⚠️</span><div><strong>Utgåtte frysevarer</strong><small>@FoodFrozenExpiredCount partier er eldre enn to år</small></div><b>→</b></NavLink>
-                    }
-                    @if (DashboardAlertCount == 0)
-                    {
-                        <div class="task-empty"><span>✓</span><div><strong>Ingen oppgaver akkurat nå</strong><small>Dashboardet er oppdatert</small></div></div>
-                    }
-                </div>
-            </section>
-
-            <section class="dashboard-content-panel">
                 <div class="content-panel-heading"><div><h2>Kjøretøyoversikt</h2><p>Rask status for bilene dine</p></div><NavLink href="/vehicles">Alle kjøretøy</NavLink></div>
                 <div class="compact-vehicle-list">
                     @foreach (var vehicle in _data.Vehicles.Summaries)

@@ -28,6 +28,7 @@
         <div class="d-flex gap-2 mb-3">
             <input class="form-control" aria-label="Søk etter matrett" placeholder="Søk etter matrett…" @bind="search" @bind:event="oninput" />
             <button class="btn btn-success text-nowrap" @onclick="NewRecipe" disabled="@busy">Ny oppskrift</button>
+            <button class="btn btn-outline-success text-nowrap" @onclick="AddPresetDinners" disabled="@busy">Legg inn middagsliste</button>
         </div>
         @if (editor != null)
         {
@@ -242,6 +243,45 @@
         if (item != null) { ingredient.Name = item.Product.Name; ingredient.Unit = item.Unit; }
     }
     private Task SaveRecipe() => Run(async () => { await Meals.SaveRecipe(editingId, editor!); editor = null; await LoadData(); notice = "Oppskriften er lagret."; });
+    private Task AddPresetDinners() => Run(async () =>
+    {
+        var existing = recipes.Select(r => r.Name).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var (name, ingredients) in PresetDinners)
+        {
+            if (existing.Contains(name)) continue;
+            await Meals.SaveRecipe(null, new RecipeInput
+            {
+                Name = name,
+                Description = "Forhåndslagret familiemiddag",
+                Servings = 4,
+                Ingredients = ingredients.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(item => new IngredientInput { Name = item, Quantity = 1, Unit = "stk" }).ToList()
+            });
+        }
+        await LoadData();
+        notice = "Middagslisten er lagt inn. Du kan nå planlegge rettene på valgte dager.";
+    });
+
+    private static readonly (string Name, string Ingredients)[] PresetDinners =
+    [
+        ("Kjøttkaker", "kjøttkaker, saus, poteter, pasta"), ("Kjøttboller", "kjøttboller, saus, poteter, pasta"),
+        ("Karbonader", "karbonader, saus, poteter, pasta"), ("Spaghetti i tomatsaus", "kjøttdeig, pasta, tomatsaus"),
+        ("Spaghetti i brun saus", "kjøttdeig, pasta, brun saus"), ("Lapskaus", "gulrot, kålrot, løk, kjøtt, kraft, poteter, potetmos, krydder, pasta"),
+        ("Kyllingfilet", "kylling, ris, potetgull, saus"), ("Pølsegryte", "gryterett, pølser, pasta"),
+        ("Hamburger", "karbonader, brød"), ("Pølse og brød", "pølser, brød"), ("Fiskepinner", "poteter, pasta, fiskepinner"),
+        ("Taco", "lefse, kjøttdeig, saus, salat, agurk, ananas, mais, krydder"), ("Lasagne", "lasagnepakke, melk, kjøttdeig, salat, ost"),
+        ("Løvbiff", "biff, saus, pommes frites, salat, ananas"), ("Pannekaker", "pannekakerøre, tomatsuppe"),
+        ("Tomatsuppe", "suppe, pasta, egg"), ("Grønnsakssuppe", "grønnsaker, kraft"), ("Kjøttsuppe", "grytekjøtt, grønnsaker"),
+        ("Steik", "kjøtt, poteter, saus, grønnsaker, tyttebær, fløte"), ("Frossenpizza", "frossenpizza"),
+        ("Hjemmelaget pizza", "pølse, saus, ost, pizzabunn"), ("Kinamat", "kinamat"), ("Kyllingvinger", "kyllingvinger"),
+        ("Mexicansk gryte", "gryterett, kjøttdeig, krydder"), ("Fisk", "fisk, poteter, grønnsaker"),
+        ("Pytt i panne", "pølse, løk, poteter, pasta"), ("Vårruller", "vårruller, ris"), ("Burritos", "lefse, kjøttdeig, bønner, ost"),
+        ("Sosekjøtt", "kjøtt, saus, poteter"), ("Fårikål", "fårikålkjøtt, kål, poteter"), ("Pinnekjøtt", "pinnekjøtt, poteter, kålrabistappe"),
+        ("Kalkun", "kalkun, poteter, saus, grønnsaker"), ("Ribbe", "ribbe, poteter, saus, surkål"), ("Koteletter", "koteletter, saus, poteter, grønnsaker, pasta"),
+        ("Ertesuppe", "erter, kjøtt, kraft"), ("Fiskegrateng", "fiskegrateng, poteter"), ("Fiskeboller", "fiskeboller, hvit saus, poteter"),
+        ("Kebab", "kebabkjøtt, brød, salat, saus"), ("Biff", "biff, poteter, saus, grønnsaker"), ("Tikka masala", "kylling, tikka masala-saus, ris"),
+        ("Sushi", "sushi, ris")
+    ];
     private void ViewRecipe(RecipeDto recipe) { selected = recipe; viewServings = recipe.Servings; deletingRecipe = null; focusDetails = true; }
     private Task DeleteRecipe() => Run(async () => { await Meals.Delete("recipes", deletingRecipe!.Value); selected = null; deletingRecipe = null; await LoadData(); notice = "Oppskriften er slettet."; });
     private void PlanRecipe(RecipeDto recipe) { mealInput = new() { RecipeId = recipe.Id, Servings = recipe.Servings, Date = weekStart }; editingMeal = null; Navigation.NavigateTo("/food-meal-plan"); }

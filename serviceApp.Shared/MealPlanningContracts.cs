@@ -31,7 +31,8 @@ public sealed class MealInput
     public string Meal { get; set; } = "Middag";
     public int Servings { get; set; } = 4;
 }
-public sealed record MealDto(int Id, int RecipeId, string RecipeName, DateOnly Date, string Meal, int Servings);
+public sealed record MealDto(int Id, int RecipeId, string RecipeName, DateOnly Date, string Meal, int Servings, DateTimeOffset? CookedAt = null);
+public sealed record MealWithdrawal(int ProductId, decimal Quantity, string Unit);
 public sealed record StockAmount(int ProductId, string Name, decimal Quantity, string Unit);
 public sealed record IngredientNeed(int? ProductId, string Name, decimal Quantity, string Unit);
 public sealed record IngredientAvailability(int? ProductId, string Name, decimal Required, decimal Available,

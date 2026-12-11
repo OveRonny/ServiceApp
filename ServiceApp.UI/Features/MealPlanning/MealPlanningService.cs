@@ -5,6 +5,12 @@ namespace ServiceApp.UI.Features.MealPlanning;
 
 public sealed class MealPlanningService(IHttpClientFactory clients)
 {
+    public async Task CookMeal(int id, IReadOnlyList<MealWithdrawal> withdrawals)
+    {
+        using var http = clients.CreateClient("ApiAuthed");
+        using var response = await http.PutAsJsonAsync($"api/meal-planning/plan/{id}/cooked", withdrawals);
+        await Check(response);
+    }
     public async Task<List<MealShoppingListDto>> ShoppingLists(bool archived)
     {
         using var http = clients.CreateClient("ApiAuthed");

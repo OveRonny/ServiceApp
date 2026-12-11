@@ -28,6 +28,7 @@ public sealed class FoodRecipeIngredient
 }
 public sealed class FoodMealPlanEntry
 {
+    [ConcurrencyCheck] public DateTimeOffset? CookedAt { get; set; }
     public int Id { get; set; }
     public Guid FamilyId { get; set; }
     public int FoodRecipeId { get; set; }

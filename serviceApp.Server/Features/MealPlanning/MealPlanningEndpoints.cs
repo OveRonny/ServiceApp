@@ -7,6 +7,7 @@ namespace serviceApp.Server.Features.MealPlanning;
 
 public sealed class MealPlanningEndpoints : IEndpointDefinition
 {
+    private static readonly TimeZoneInfo MealPlanTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Oslo");
     public void MapEndpoints(WebApplication app)
     {
         var group = app.MapGroup("/api/meal-planning").RequireAuthorization();
@@ -75,10 +76,11 @@ public sealed class MealPlanningEndpoints : IEndpointDefinition
                 return Results.BadRequest("Velg en periode på maksimalt ett år.");
             var meals = await db.FoodMealPlanEntries.AsNoTracking().Where(m => m.Date >= from && m.Date <= to)
                 .OrderBy(m => m.Date).ThenBy(m => m.Id)
-                .Select(m => new MealDto(m.Id, m.FoodRecipeId, m.FoodRecipe.Name, m.Date, m.Meal, m.Servings)).ToListAsync(ct);
+                .Select(m => new MealDto(m.Id, m.FoodRecipeId, m.FoodRecipe.Name, m.Date, m.Meal, m.Servings, m.CookedAt)).ToListAsync(ct);
             return Results.Ok(meals);
         });
         group.MapPost("/plan", (MealInput input, ApplicationDbContext db, ICurrentUser user, CancellationToken ct) => SaveMeal(null, input, db, user, ct));
+        group.MapPut("/plan/{id:int}/cooked", CookMeal);
         group.MapPut("/plan/{id:int}", (int id, MealInput input, ApplicationDbContext db, ICurrentUser user, CancellationToken ct) => SaveMeal(id, input, db, user, ct));
         group.MapDelete("/plan/{id:int}", async (int id, ApplicationDbContext db, CancellationToken ct) =>
         {
@@ -88,6 +90,61 @@ public sealed class MealPlanningEndpoints : IEndpointDefinition
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         });
+    }
+
+    private static async Task<IResult> CookMeal(int id, List<MealWithdrawal> withdrawals, ApplicationDbContext db, ICurrentUser user, CancellationToken ct)
+    {
+        var family = await user.GetFamilyIdAsync(ct);
+        if (family is null) return Results.Forbid();
+        var meal = await db.FoodMealPlanEntries.SingleOrDefaultAsync(x => x.Id == id && x.FamilyId == family.Value, ct);
+        if (meal is null) return Results.NotFound();
+        if (meal.CookedAt.HasValue) return Results.NoContent();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, MealPlanTimeZone).DateTime);
+        if (meal.Meal != "Middag" || meal.Date != today)
+            return Results.BadRequest("Middag laget kan bare registreres på datoen i matplanen.");
+        if (withdrawals.Count > 100 || withdrawals.Any(x => x is null || x.ProductId <= 0 || !ValidQuantity(x.Quantity) || string.IsNullOrWhiteSpace(x.Unit)))
+            return Results.BadRequest("Kontroller varene og mengdene.");
+
+        var ids = withdrawals.Select(x => x.ProductId).Distinct().ToArray();
+        var items = await db.FoodStockItems.Include(x => x.Batches).Include(x => x.FoodProduct)
+            .Where(x => x.FamilyId == family.Value && ids.Contains(x.FoodProductId))
+            .ToDictionaryAsync(x => x.FoodProductId, ct);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var group in withdrawals.GroupBy(x => x.ProductId))
+        {
+            if (!items.TryGetValue(group.Key, out var item))
+                return Results.BadRequest("En valgt vare finnes ikke lenger på lager.");
+            if (group.Any(x => !string.Equals(x.Unit, item.Unit, StringComparison.OrdinalIgnoreCase)))
+                return Results.BadRequest("Enheten på lageret er endret. Åpne middagen på nytt.");
+            var quantity = group.Sum(x => x.Quantity);
+            if (quantity > item.Quantity)
+                return Results.BadRequest($"Det er ikke nok {item.FoodProduct.Name} på lager.");
+
+            var remaining = quantity;
+            foreach (var batch in item.Batches.Where(x => x.Quantity > 0)
+                .OrderBy(x => x.BestBeforeDate ?? DateOnly.MaxValue).ThenBy(x => x.PurchasedDate).ThenBy(x => x.Id))
+            {
+                var taken = Math.Min(batch.Quantity, remaining);
+                batch.Quantity -= taken;
+                remaining -= taken;
+                if (remaining == 0) break;
+            }
+            item.Quantity -= quantity;
+            item.UpdatedAt = now;
+            db.FoodStockWithdrawals.Add(new FoodStockWithdrawal
+            {
+                FamilyId = family.Value, FoodProductId = item.FoodProductId,
+                Quantity = quantity, RemainingQuantity = item.Quantity, Unit = item.Unit, RemovedAt = now
+            });
+        }
+
+        meal.CookedAt = now;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.BadRequest("Middagen eller matlageret ble endret. Oppdater og prøv igjen.");
+        }
+        return Results.NoContent();
     }
 
     private static List<MealShoppingItem> ReadItems(MealShoppingList list) =>
@@ -205,6 +262,7 @@ public sealed class MealPlanningEndpoints : IEndpointDefinition
         if (recipe == null) return Results.BadRequest("Oppskriften finnes ikke.");
         var meal = id.HasValue ? await db.FoodMealPlanEntries.SingleOrDefaultAsync(m => m.Id == id, ct) : new FoodMealPlanEntry { FamilyId = family.Value };
         if (meal == null) return Results.NotFound();
+        if (meal.CookedAt.HasValue) return Results.BadRequest("Middagen er allerede registrert som laget.");
         meal.FoodRecipeId = recipe.Id; meal.Date = input.Date; meal.Meal = input.Meal; meal.Servings = input.Servings;
         if (!id.HasValue) db.FoodMealPlanEntries.Add(meal);
         await db.SaveChangesAsync(ct);

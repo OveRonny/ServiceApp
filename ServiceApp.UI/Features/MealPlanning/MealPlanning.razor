@@ -1,5 +1,6 @@
 @page "/food-recipes"
 @page "/food-meal-plan"
+@implements IDisposable
 @attribute [Authorize]
 @using Progorb.MealPlanning
 @using ServiceApp.UI.Features.FoodStorage.Models
@@ -144,9 +145,20 @@
                 {
                     <div class="planned-meal"><strong>@meal.Meal</strong><p class="mb-1">@meal.RecipeName</p><small>@meal.Servings porsjoner</small>
                         <div class="d-flex flex-wrap gap-1 mt-2">
-                            <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenPlannedRecipe(meal.RecipeId)">Oppskrift</button>
+                            <a class="btn btn-sm btn-outline-primary" href="@($"/food-recipes?recipeId={meal.RecipeId}")">Oppskrift</a>
+                            @if (meal.CookedAt.HasValue)
+                            {
+                                <span class="badge text-bg-success align-self-center">Laget</span>
+                            }
+                            else
+                            {
+                                @if (meal.Meal == "Middag" && meal.Date == DateOnly.FromDateTime(DateTime.Today))
+                                {
+                                    <button class="btn btn-sm btn-outline-success" disabled="@busy" @onclick="() => ReviewDinner(meal)">Middag laget</button>
+                                }
                             <button class="btn btn-sm btn-outline-secondary" @onclick="() => EditMeal(meal)">Endre</button>
                             <button class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => DeleteMeal(meal.Id)">Fjern</button>
+                            }
                         </div>
                     </div>
                 }
@@ -154,6 +166,41 @@
                 </div></section>
             }
         </div>
+        @if (dinner is { } reviewing)
+        {
+            <section class="card card-body mt-3" aria-label="Bekreft lageruttak" tabindex="-1" @ref="dinnerSection">
+                <h2 class="h5">@reviewing.RecipeName · @reviewing.Date.ToString("dd.MM")</h2>
+                <p class="small text-muted">Velg lagervare og angi hvor mye dere brukte i enheten som vises. Mengde 0 hopper over varen.</p>
+                <EditForm Model="reviewing" OnValidSubmit="ConfirmDinner">
+                <fieldset disabled="@busy">
+                    <ValidationSummary />
+                    @foreach (var row in dinnerRows)
+                    {
+                        <div class="row g-2 align-items-end mb-3" @key="row">
+                            <div class="col-12"><strong>@row.Need.Name</strong> <small>(oppskrift: @row.Need.Quantity.ToString("0.###") @row.Need.Unit)</small></div>
+                            <label class="col-12 col-sm-7">Lagervare
+                                <select class="form-select" @bind="row.ProductId" @bind:after="() => SuggestDinnerQuantity(row)">
+                                    <option value="0">Hopp over</option>
+                                    @foreach (var item in stock.OrderBy(item => item.Product.Name))
+                                    {
+                                        <option value="@item.Product.Id">@item.Product.Name · @item.Quantity @item.Unit</option>
+                                    }
+                                </select>
+                            </label>
+                            @if (stock.FirstOrDefault(item => item.Product.Id == row.ProductId) is { } chosen)
+                            {
+                                <label class="col-12 col-sm-5">Brukt mengde (@chosen.Unit)
+                                    <InputNumber class="form-control" min="0" max="@chosen.Quantity" step="0.001" @bind-Value="row.Quantity" />
+                                </label>
+                            }
+                        </div>
+                    }
+                    <button type="submit" class="btn btn-success">@(dinnerRows.Any(row => row.ProductId > 0 && row.Quantity > 0) ? "Bekreft lageruttak" : "Merk som laget uten uttak")</button>
+                    <button type="button" class="btn btn-outline-secondary ms-2" @onclick="() => dinner = null">Avbryt</button>
+                </fieldset>
+                </EditForm>
+            </section>
+        }
         <section class="card mt-4"><div class="card-body">
             <h2 class="h4">Dette trenger dere til ukas matplan</h2>
             <p class="text-muted">Alle måltider er summert før lageret trekkes fra. Lagerstatusen er et øyeblikksbilde; planlegging reserverer eller trekker ikke varer fra lageret.</p>
@@ -184,7 +231,9 @@
 </div>
 
 @code {
-    private bool IsPlan => Navigation.Uri.Split('?')[0].EndsWith("/food-meal-plan");
+    [SupplyParameterFromQuery(Name = "recipeId")] public int? RequestedRecipeId { get; set; }
+    private bool IsPlan => Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath.TrimEnd('/')
+        .EndsWith("/food-meal-plan", StringComparison.OrdinalIgnoreCase);
     private bool loading = true, loaded, busy;
     private string? error, notice;
     private string? shoppingListAnalysis;
@@ -204,6 +253,58 @@
     private RecipeDto? selected;
     private int viewServings = 4;
     private MealInput mealInput = new();
+    private MealDto? dinner;
+    private ElementReference dinnerSection;
+    private bool focusDinner;
+    private List<DinnerRow> dinnerRows = [];
+
+    private sealed class DinnerRow(IngredientNeed need, int productId)
+    {
+        public IngredientNeed Need { get; } = need;
+        public int ProductId { get; set; } = productId;
+        public decimal Quantity { get; set; }
+    }
+
+    private void ReviewDinner(MealDto meal)
+    {
+        if (meal.Date != DateOnly.FromDateTime(DateTime.Today)) return;
+        var recipe = recipes.FirstOrDefault(recipe => recipe.Id == meal.RecipeId);
+        if (recipe is null) return;
+        dinner = meal;
+        focusDinner = true;
+        dinnerRows = MealStockCalculator.ForRecipe(recipe, meal.Servings).Select(need =>
+        {
+            var match = MealStockCalculator.Calculate([need], Inventory).Single();
+            var row = new DinnerRow(need, match.ProductId ?? 0);
+            SuggestDinnerQuantity(row);
+            return row;
+        }).ToList();
+    }
+
+    private void SuggestDinnerQuantity(DinnerRow row)
+    {
+        row.Quantity = 0;
+        var item = stock.FirstOrDefault(item => item.Product.Id == row.ProductId);
+        if (item is null) { row.ProductId = 0; return; }
+        var recipeUnit = MealStockCalculator.Normalize(row.Need.Unit);
+        var stockUnit = MealStockCalculator.Normalize(item.Unit);
+        if (recipeUnit.Unit == stockUnit.Unit)
+            row.Quantity = decimal.Round(row.Need.Quantity * recipeUnit.Factor / stockUnit.Factor, 3);
+    }
+
+    private Task ConfirmDinner() => Run(async () =>
+    {
+        if (dinner is not { } meal) return;
+        if (dinnerRows.Any(row => row.ProductId > 0 && row.Quantity < 0))
+            throw new InvalidOperationException("Mengden kan ikke være negativ.");
+        var withdrawals = dinnerRows.Where(row => row.ProductId > 0 && row.Quantity > 0)
+            .Select(row => new MealWithdrawal(row.ProductId, row.Quantity, stock.First(item => item.Product.Id == row.ProductId).Unit))
+            .ToArray();
+        await Meals.CookMeal(meal.Id, withdrawals);
+        dinner = null;
+        await LoadData();
+        notice = "Middagen er registrert som laget.";
+    });
     private DateOnly weekStart = Monday(DateOnly.FromDateTime(DateTime.Today));
     private static readonly string[] mealNames = ["Frokost", "Lunsj", "Middag", "Kveldsmat"];
     private ElementReference detailsSection;
@@ -211,8 +312,7 @@
     private static DateOnly Monday(DateOnly date) => date.AddDays(-((int)date.DayOfWeek + 6) % 7);
     private IEnumerable<StockAmount> Inventory => stock.Select(s => new StockAmount(s.Product.Id, s.Product.Name, s.Quantity, s.Unit));
     private List<IngredientAvailability> Availability(RecipeDto recipe, int servings) => MealStockCalculator.Calculate(MealStockCalculator.ForRecipe(recipe, servings), Inventory);
-    private List<IngredientAvailability> PlanAvailability => MealStockCalculator.Calculate(plan.SelectMany(m =>
-        recipes.Where(r => r.Id == m.RecipeId).SelectMany(r => MealStockCalculator.ForRecipe(r, m.Servings))), Inventory);
+    private List<IngredientAvailability> PlanAvailability => AvailabilityForPlan(plan.Where(meal => !meal.CookedAt.HasValue));
 
     private async Task CreateShoppingListWithAi()
     {
@@ -224,7 +324,7 @@
             var weeks = Math.Clamp(shoppingListWeeks, 1, 4);
             var from = weekStart;
             var to = from.AddDays(weeks * 7 - 1);
-            var plannedMeals = await Meals.Plan(from, to);
+            var plannedMeals = (await Meals.Plan(from, to)).Where(meal => !meal.CookedAt.HasValue).ToList();
             if (plannedMeals.Count == 0) { shoppingListAnalysis = "Det finnes ingen planlagte måltider i dette tidsrommet."; return; }
             var plannedAvailability = AvailabilityForPlan(plannedMeals);
             shoppingItems = plannedAvailability
@@ -282,13 +382,48 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Navigation.LocationChanged += OnLocationChanged;
         await Reload();
         var json = await JS.InvokeAsync<string?>("localStorage.getItem", SavedShoppingListsKey);
         if (!string.IsNullOrWhiteSpace(json)) savedShoppingLists = JsonSerializer.Deserialize<List<SavedAiShoppingList>>(json) ?? [];
     }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (Navigation.ToAbsoluteUri(args.Location).AbsolutePath.TrimEnd('/')
+                .EndsWith("/food-recipes", StringComparison.OrdinalIgnoreCase) &&
+                string.IsNullOrEmpty(Navigation.ToAbsoluteUri(args.Location).Query))
+            {
+                selected = null;
+                focusDetails = false;
+            }
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+    protected override void OnParametersSet()
+    {
+        if (IsPlan || RequestedRecipeId is not int id) return;
+        var recipe = recipes.FirstOrDefault(recipe => recipe.Id == id);
+        if (recipe is not null && selected?.Id != id)
+            ViewRecipe(recipe);
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (focusDetails && selected != null && !IsPlan) { focusDetails = false; await detailsSection.FocusAsync(); }
+        if (focusDinner && loaded && !loading && dinner is not null && IsPlan && dinnerSection.Context is not null)
+        {
+            focusDinner = false;
+            await dinnerSection.FocusAsync();
+        }
+        if (focusDetails && loaded && !loading && selected is not null && !IsPlan && detailsSection.Context is not null)
+        {
+            focusDetails = false;
+            await detailsSection.FocusAsync();
+        }
     }
     private async Task Reload()
     {
@@ -386,7 +521,6 @@
     private void ViewRecipe(RecipeDto recipe) { selected = recipe; viewServings = recipe.Servings; deletingRecipe = null; focusDetails = true; }
     private Task DeleteRecipe() => Run(async () => { await Meals.Delete("recipes", deletingRecipe!.Value); selected = null; deletingRecipe = null; await LoadData(); notice = "Oppskriften er slettet."; });
     private void PlanRecipe(RecipeDto recipe) { mealInput = new() { RecipeId = recipe.Id, Servings = recipe.Servings, Date = weekStart }; editingMeal = null; Navigation.NavigateTo("/food-meal-plan"); }
-    private void OpenPlannedRecipe(int id) { var recipe = recipes.FirstOrDefault(r => r.Id == id); if (recipe != null) { ViewRecipe(recipe); Navigation.NavigateTo("/food-recipes"); } }
     private Task ChangeWeek(int days) => Run(async () => { var next = weekStart.AddDays(days); var nextPlan = await Meals.Plan(next, next.AddDays(6)); weekStart = next; plan = nextPlan; });
     private void EditMeal(MealDto meal) { editingMeal = meal.Id; mealInput = new() { RecipeId = meal.RecipeId, Date = meal.Date, Meal = meal.Meal, Servings = meal.Servings }; }
     private void ResetMeal() { editingMeal = null; mealInput = new() { Date = weekStart }; }

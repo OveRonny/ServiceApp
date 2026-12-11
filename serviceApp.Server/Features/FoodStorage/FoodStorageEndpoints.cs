@@ -14,6 +14,7 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
         group.MapPost("/products/manual", CreateManualProductAsync);
         group.MapGet("/stock", GetStockAsync);
         group.MapPost("/sample-data", CreateSampleDataAsync);
+        group.MapPost("/receipt-import", ImportReceiptItemsAsync);
         group.MapPost("/stock", CreateStockItemAsync);
         group.MapPost("/stock/{id:int}/price", RecordStockPriceAsync);
         group.MapPut("/stock/{id:int}", UpdateStockItemAsync);
@@ -166,6 +167,39 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
 
         await db.SaveChangesAsync(cancellationToken);
         return Results.Ok(new { created });
+    }
+
+    private sealed record ReceiptImportItem(string Name, decimal Quantity, string Unit, decimal? TotalPrice, DateOnly? PurchasedDate);
+
+    private static async Task<IResult> ImportReceiptItemsAsync(IReadOnlyList<ReceiptImportItem> items, ApplicationDbContext db, ICurrentUser currentUser, CancellationToken cancellationToken)
+    {
+        var familyId = await currentUser.GetFamilyIdAsync(cancellationToken);
+        if (familyId is null) return Results.Unauthorized();
+        var imported = 0;
+        foreach (var input in items.Where(x => !string.IsNullOrWhiteSpace(x.Name) && x.Quantity > 0))
+        {
+            var product = await db.FoodProducts.SingleOrDefaultAsync(x => x.Name == input.Name.Trim(), cancellationToken);
+            if (product is null)
+            {
+                product = new FoodProduct { Name = input.Name.Trim(), Source = "Kvittering" };
+                db.FoodProducts.Add(product);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            var stock = await db.FoodStockItems.SingleOrDefaultAsync(x => x.FamilyId == familyId.Value && x.FoodProductId == product.Id, cancellationToken);
+            if (stock is null)
+            {
+                db.FoodStockItems.Add(new FoodStockItem { FamilyId = familyId.Value, FoodProductId = product.Id, Quantity = input.Quantity, Unit = input.Unit, Location = "Matlager", PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today) });
+            }
+            else
+            {
+                stock.Quantity += input.Quantity;
+                stock.PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today);
+                stock.UpdatedAt = DateTimeOffset.UtcNow;
+            }
+            imported++;
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new { imported });
     }
 
     private static async Task<IResult> CreateStockItemAsync(CreateFoodStockItemRequest request,

@@ -1,0 +1,185 @@
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using serviceApp.Server.Data;
+
+namespace serviceApp.Server.Features.AI;
+
+public sealed class VehicleServiceSummaryOptions
+{
+    public string? Endpoint { get; set; }
+    public string? Deployment { get; set; }
+    public string? ApiKey { get; set; }
+    public string ApiVersion { get; set; } = "2024-10-21";
+}
+
+public sealed class VehicleServiceSummaryService(
+    ApplicationDbContext db,
+    IHttpClientFactory httpClientFactory,
+    IHttpContextAccessor httpContextAccessor,
+    IConfiguration configuration,
+    ILogger<VehicleServiceSummaryService> logger)
+{
+    public sealed record ConsumptionAnalysisPoint(string Date, decimal LitersPerMil);
+    public sealed record DieselPriceAnalysisPoint(string Date, decimal PricePerLiter);
+
+    public async Task<string> CreateDieselPriceAnalysisAsync(IReadOnlyList<DieselPriceAnalysisPoint> points, CancellationToken cancellationToken)
+    {
+        if (points.Count == 0) return "Det finnes ikke nok prisdata til å analysere grafen.";
+        var options = configuration.GetSection("AzureOpenAI").Get<VehicleServiceSummaryOptions>() ?? new();
+        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Deployment) || string.IsNullOrWhiteSpace(options.ApiKey))
+            throw new InvalidOperationException("AzureOpenAI-konfigurasjonen mangler.");
+        var body = new
+        {
+            messages = new object[]
+            {
+                new { role = "system", content = "Du analyserer en graf over dieselpris i kroner per liter. Svar kort på norsk med trend, høyeste og laveste pris og mulige forklaringer. Ikke presenter mulige forklaringer som fakta. Si fra hvis datasettet er lite." },
+                new { role = "user", content = JsonSerializer.Serialize(points) }
+            },
+            temperature = 0.2,
+            max_tokens = 350
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{options.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(options.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(options.ApiVersion)}")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("api-key", options.ApiKey);
+        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"Azure OpenAI svarte med HTTP {(int)response.StatusCode}.");
+        using var json = JsonDocument.Parse(responseText);
+        return json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "AI-en returnerte ingen analyse.";
+    }
+
+    public async Task<string> CreateConsumptionAnalysisAsync(IReadOnlyList<ConsumptionAnalysisPoint> points, CancellationToken cancellationToken)
+    {
+        if (points.Count == 0) return "Det finnes ikke nok forbruksdata til å analysere grafen.";
+
+        var options = configuration.GetSection("AzureOpenAI").Get<VehicleServiceSummaryOptions>() ?? new();
+        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Deployment) || string.IsNullOrWhiteSpace(options.ApiKey))
+            throw new InvalidOperationException("AzureOpenAI-konfigurasjonen mangler.");
+
+        var body = new
+        {
+            messages = new object[]
+            {
+                new { role = "system", content = "Du analyserer en diesel-forbruksgraf i liter per mil. Svar kort på norsk med observerte mønstre, høyeste og laveste verdi, og mulige forklaringer. Ikke presenter mulige forklaringer som fakta. Si fra hvis datasettet er lite eller ujevnt." },
+                new { role = "user", content = JsonSerializer.Serialize(points) }
+            },
+            temperature = 0.2,
+            max_tokens = 400
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{options.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(options.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(options.ApiVersion)}")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("api-key", options.ApiKey);
+        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Azure OpenAI svarte med HTTP {(int)response.StatusCode}.");
+        using var json = JsonDocument.Parse(responseText);
+        return json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()
+            ?? "AI-en returnerte ingen analyse.";
+    }
+
+    public async Task<string?> CreateAsync(int vehicleId, CancellationToken cancellationToken)
+    {
+        var familyIdText = httpContextAccessor.HttpContext?.User.FindFirstValue("fid");
+        if (!Guid.TryParse(familyIdText, out var familyId))
+            throw new UnauthorizedAccessException("Familietilknytning mangler.");
+
+        var vehicle = await db.Vehicles.AsNoTracking()
+            .Where(v => v.Id == vehicleId && v.FamilyId == familyId)
+            .Select(v => new { v.Make, v.Model, v.Year })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (vehicle is null) return null;
+
+        var records = await db.ServiceRecords.AsNoTracking()
+            .Where(s => s.VehicleId == vehicleId && s.FamilyId == familyId)
+            .Include(s => s.ServiceType)
+            .Include(s => s.MileageHistory)
+            .OrderByDescending(s => s.ServiceDate)
+            .Select(s => new
+            {
+                date = s.ServiceDate.ToString("yyyy-MM-dd"),
+                type = s.ServiceType == null ? null : s.ServiceType.Name,
+                description = s.Description,
+                mileage = s.MileageHistory == null ? (int?)null : s.MileageHistory.Mileage
+            })
+            .ToListAsync(cancellationToken);
+        if (records.Count == 0)
+            return "Det finnes ingen registrerte serviceoppføringer for dette kjøretøyet ennå.";
+
+        var options = configuration.GetSection("AzureOpenAI").Get<VehicleServiceSummaryOptions>()
+            ?? new VehicleServiceSummaryOptions();
+        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Deployment))
+            throw new InvalidOperationException("AzureOpenAI:Endpoint og AzureOpenAI:Deployment må være konfigurert.");
+        if (string.IsNullOrWhiteSpace(options.ApiKey))
+            throw new InvalidOperationException("AzureOpenAI:ApiKey må være konfigurert for denne prototypen.");
+
+        var body = new
+        {
+            messages = new object[]
+            {
+                new { role = "system", content = "Du er en nøktern bilservice-assistent. Oppsummer kun dataene du får. Ikke still diagnose og ikke påstå at noe er nødvendig uten grunnlag. Svar på norsk med kort oppsummering, mønstre og eventuelle oppfølgingspunkter. Si tydelig når data mangler." },
+                new { role = "user", content = JsonSerializer.Serialize(new { vehicle, serviceRecords = records }) }
+            },
+            temperature = 0.2,
+            max_tokens = 500
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{options.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(options.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(options.ApiVersion)}")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("api-key", options.ApiKey);
+
+        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            logger.LogWarning("Azure OpenAI returned {StatusCode}: {Response}", response.StatusCode, responseText);
+            string detail = response.StatusCode switch
+            {
+                System.Net.HttpStatusCode.Unauthorized => "Azure OpenAI avviste nøkkelen (401). Kontroller Azure-nøkkelen.",
+                System.Net.HttpStatusCode.NotFound => "Azure OpenAI fant ikke endpoint eller deployment (404). Kontroller Endpoint og Deployment.",
+                System.Net.HttpStatusCode.TooManyRequests => "Azure OpenAI-kvoten eller rategrensen er nådd (429).",
+                _ => $"Azure OpenAI svarte med HTTP {(int)response.StatusCode}."
+            };
+            throw new InvalidOperationException(detail);
+        }
+        using var json = JsonDocument.Parse(responseText);
+        return json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+    }
+}
+
+public sealed class VehicleServiceSummaryEndpoint : IEndpointDefinition
+{
+    public void MapEndpoints(WebApplication app)
+    {
+        app.MapGet("api/ai/vehicles/{vehicleId}/service-summary", async (int vehicleId, VehicleServiceSummaryService service, CancellationToken cancellationToken) =>
+        {
+            var summary = await service.CreateAsync(vehicleId, cancellationToken);
+            return summary is null ? Results.NotFound() : Results.Ok(new { summary });
+        }).RequireAuthorization();
+
+        app.MapPost("api/ai/consumption-analysis", async (
+            IReadOnlyList<VehicleServiceSummaryService.ConsumptionAnalysisPoint> points,
+            VehicleServiceSummaryService service,
+            CancellationToken cancellationToken) =>
+        {
+            var analysis = await service.CreateConsumptionAnalysisAsync(points, cancellationToken);
+            return Results.Ok(new { analysis });
+        }).RequireAuthorization();
+
+        app.MapPost("api/ai/diesel-price-analysis", async (
+            IReadOnlyList<VehicleServiceSummaryService.DieselPriceAnalysisPoint> points,
+            VehicleServiceSummaryService service,
+            CancellationToken cancellationToken) => Results.Ok(new { analysis = await service.CreateDieselPriceAnalysisAsync(points, cancellationToken) }))
+            .RequireAuthorization();
+    }
+}

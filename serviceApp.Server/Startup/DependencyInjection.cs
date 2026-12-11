@@ -1,6 +1,7 @@
 using serviceApp.Server.Features.Autentication;
 using serviceApp.Server.Features.Emails;
 using serviceApp.Server.Features.Images;
+using serviceApp.Server.Features.AI;
 using serviceApp.Server.Features.StatensVegvesen.Api;
 using serviceApp.Server.Features.Tmdb;
 
@@ -55,6 +56,7 @@ public static class DependencyInjection
         services.AddHostedService<serviceApp.Server.Features.FoodStorage.FrozenFoodNotificationService>();
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddScoped<AzureBlobImageService>();
+        services.AddScoped<VehicleServiceSummaryService>();
 
         services.AddHttpClient<ApiStaten>((sp, client) =>
         {

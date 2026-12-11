@@ -20,6 +20,7 @@ using ServiceApp.UI.Services.TvServices;
 using ServiceApp.UI.Services.UserServices;
 using ServiceApp.UI.Services.VehicleInventoryServices;
 using ServiceApp.UI.Services.VehicleServices;
+using ServiceApp.UI.Services.VehicleAiServices;
 using ServiceApp.UI.Features.FoodStorage.Services;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
@@ -61,6 +62,7 @@ builder.Services.AddBlazoredToast();
 builder.Services.AddScoped<IOwnerService, OwnerService>();
 builder.Services.AddScoped<IConsumptionRecordService, ConsumptionRecordService>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();
+builder.Services.AddScoped<IVehicleAiService, VehicleAiService>();
 builder.Services.AddScoped<IServiceTypeService, ServiceTypeService>();
 builder.Services.AddScoped<ISupplierService, SupplierService>();
 builder.Services.AddScoped<IServiceRecordService, ServiceRecordService>();

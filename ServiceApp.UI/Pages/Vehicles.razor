@@ -1,6 +1,7 @@
 @page "/vehicles"
 @page "/vehicles/owner/{OwnerId:int}"
 @inject IVehicleService vehicleService
+@inject IVehicleAiService vehicleAiService
 @inject NavigationManager NavigationManager
 @attribute [Authorize]
 
@@ -74,7 +75,23 @@
                             <span class="v-action-icon">🔩</span>
                             <span>Deler</span>
                         </a>
+                        <button class="v-action" type="button" @onclick="@(() => GenerateSummaryAsync(vehicle.Id))" disabled="@loadingVehicleIds.Contains(vehicle.Id)">
+                            <span class="v-action-icon">✨</span>
+                            <span>@(loadingVehicleIds.Contains(vehicle.Id) ? "Analyserer..." : "AI-oppsummering")</span>
+                        </button>
                     </div>
+
+                    @if (serviceSummaries.TryGetValue(vehicle.Id, out var summary))
+                    {
+                        <div class="vehicle-ai-summary">
+                            <div class="vehicle-ai-summary-header">
+                                <strong>✨ AI-oppsummering</strong>
+                                <span>Testfunksjon</span>
+                            </div>
+                            <p class="vehicle-ai-summary-text">@summary</p>
+                            <small>AI-generert innhold. Kontroller informasjonen selv før du tar beslutninger.</small>
+                        </div>
+                    }
 
                     <!-- Footer -->
                     <div class="vehicle-card-footer">
@@ -99,6 +116,8 @@
 
 @code {
     private List<VehicleModel> vehicleModels = new();
+    private readonly Dictionary<int, string> serviceSummaries = new();
+    private readonly HashSet<int> loadingVehicleIds = new();
 
     [Parameter] public int? OwnerId { get; set; }
 
@@ -110,4 +129,21 @@
     }
 
     private void CreateVehicle() => NavigationManager.NavigateTo("vehicle");
+
+    private async Task GenerateSummaryAsync(int vehicleId)
+    {
+        if (!loadingVehicleIds.Add(vehicleId)) return;
+        try
+        {
+            serviceSummaries[vehicleId] = await vehicleAiService.GetServiceSummaryAsync(vehicleId);
+        }
+        catch (Exception ex)
+        {
+            serviceSummaries[vehicleId] = $"Kunne ikke lage oppsummering: {ex.Message}";
+        }
+        finally
+        {
+            loadingVehicleIds.Remove(vehicleId);
+        }
+    }
 }

@@ -58,8 +58,34 @@ else
                 <span class="overview-label">Varsler</span>
                 <strong>@DashboardAlertCount</strong>
                 <small>@(DashboardAlertCount > 0 ? "krever oppfølging" : "Alt ser bra ut")</small>
+                <button type="button" class="btn btn-sm btn-outline-primary dashboard-alert-button"
+                        aria-controls="dashboard-alerts" aria-expanded="@(_showAlerts ? "true" : "false")"
+                        @onclick="() => _showAlerts = !_showAlerts">
+                    @(_showAlerts ? "Skjul varsler" : "Se varsler")
+                </button>
             </div>
         </div>
+        <section id="dashboard-alerts" class="dashboard-content-panel mb-3" aria-label="Varsler fra matlageret" hidden="@(!_showAlerts)">
+            <h2 class="h5">Varsler fra matlageret</h2>
+            @if (_foodLoading)
+            {
+                <p>Laster varsler …</p>
+            }
+            else if (DashboardAlertCount == 0)
+            {
+                <p>Ingen varer krever oppfølging.</p>
+            }
+            else
+            {
+                <ul>
+                    @foreach (var alert in FoodAlerts)
+                    {
+                        <li><strong>@alert.Name</strong> · @alert.Reason</li>
+                    }
+                </ul>
+                <NavLink href="/food-storage">Åpne matlageret</NavLink>
+            }
+        </section>
 
         <div class="dashboard-content-grid">
             <section class="dashboard-content-panel">
@@ -407,6 +433,7 @@ else
     private string _errorStatus = "";
     private IReadOnlyList<FoodStockItemModel> _foodStock = [];
     private bool _foodLoading = true;
+    private bool _showAlerts;
     private bool _foodAiLoading;
     private string? _foodAiAnalysis;
     private bool _foodSampleLoading;
@@ -489,7 +516,33 @@ else
     private string LatestFuelText => LatestFuelVehicle?.LastFuelLiters is { } liters ? $"{liters:F1} liter" : "Registrer første tanking";
     private string LatestServiceDateText => LatestServiceVehicle?.LastServiceDate?.ToString("d. MMM") ?? "Ingen data";
     private string LatestServiceText => LatestServiceVehicle?.LastServiceType ?? "Registrer første service";
-    private int DashboardAlertCount => FoodBelowMinimumCount + FoodExpiringSoonCount + FoodFrozenExpiringSoonCount + FoodFrozenExpiredCount;
+    private int DashboardAlertCount => FoodAlerts.Count();
+
+    private IEnumerable<(string Name, string Reason)> FoodAlerts
+    {
+        get
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            foreach (var item in _foodStock)
+            {
+                if (item.MinimumQuantity is decimal minimum && item.Quantity < minimum)
+                    yield return (item.Product.Name, $"Under minimum ({item.Quantity:0.###} av {minimum:0.###} {item.Unit})");
+                if (item.Quantity <= 0) continue;
+                foreach (var batch in item.Batches.Where(batch => batch.Quantity > 0))
+                {
+                    if (batch.FrozenDate is { } frozen)
+                    {
+                        if (frozen <= today.AddMonths(-21))
+                            yield return (item.Product.Name, $"Fryst {frozen:dd.MM.yyyy}");
+                    }
+                    else if (batch.BestBeforeDate is { } date && date <= today.AddDays(7))
+                    {
+                        yield return (item.Product.Name, $"Best før {date:dd.MM.yyyy}");
+                    }
+                }
+            }
+        }
+    }
     private int StockPercent(int value)
     {
         var total = FoodInStockCount + FoodOutOfStockCount;

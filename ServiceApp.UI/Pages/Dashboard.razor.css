@@ -42,6 +42,7 @@
 .overview-card--orange { border-top: 3px solid #fb923c; }
 .overview-card--green { border-top: 3px solid #34d399; }
 .overview-card--warning { border-top: 3px solid #fbbf24; background: rgba(120,53,15,.16); }
+.dashboard-alert-button { grid-column: 2; justify-self: start; margin-top: .45rem; }
 .dashboard-section-heading { margin: 4px 0 14px; }
 .dashboard-section-heading h2 { margin: 0; font-size: 1.15rem; }
 .dashboard-section-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: .85rem; }

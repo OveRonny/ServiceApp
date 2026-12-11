@@ -223,6 +223,9 @@ public sealed class VehicleServiceSummaryService(
             if (root.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
             {
                 var message = choices[0].GetProperty("message");
+                var finishReason = choices[0].TryGetProperty("finish_reason", out var finishReasonValue)
+                    ? finishReasonValue.ToString()
+                    : "ukjent";
                 if (message.TryGetProperty("content", out var content))
                 {
                     if (content.ValueKind == JsonValueKind.String)
@@ -249,7 +252,20 @@ public sealed class VehicleServiceSummaryService(
             throw new InvalidOperationException("Azure OpenAI returnerte et ugyldig svar. Kontroller deployment og API-versjon.");
         }
 
-        throw new InvalidOperationException("Azure OpenAI returnerte ingen tekst i svaret.");
+        var responseShape = "ukjent";
+        try
+        {
+            using var shapeJson = JsonDocument.Parse(responseText);
+            responseShape = string.Join(",", shapeJson.RootElement.EnumerateObject().Select(property => property.Name));
+            if (shapeJson.RootElement.TryGetProperty("choices", out var shapeChoices) && shapeChoices.GetArrayLength() > 0 && shapeChoices[0].TryGetProperty("message", out var shapeMessage))
+                responseShape += $"; message={string.Join(",", shapeMessage.EnumerateObject().Select(property => property.Name))}";
+        }
+        catch (JsonException)
+        {
+            responseShape = "ugyldig JSON";
+        }
+
+        throw new InvalidOperationException($"Azure OpenAI returnerte ingen tekst i svaret. Felter: {responseShape}");
     }
 }
 

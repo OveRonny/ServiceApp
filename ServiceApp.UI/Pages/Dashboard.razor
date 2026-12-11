@@ -539,7 +539,10 @@ else
                 Description = $"AI-forslag for {_foodAiMeal.ToLowerInvariant()}.",
                 Instructions = option.Text,
                 Servings = 4,
-                Ingredients = new List<IngredientInput>()
+                Ingredients = new List<IngredientInput>
+                {
+                    new() { Name = "Ingredienser fra AI-forslag", Quantity = 1, Unit = "oppskrift" }
+                }
             });
             if (recipe is null) throw new InvalidOperationException("Oppskriften ble ikke lagret.");
             var date = GetOptionDate(option.Number);

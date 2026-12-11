@@ -83,6 +83,29 @@ public sealed class VehicleServiceSummaryService(
         return ExtractAssistantContent(response, responseText);
     }
 
+    public async Task<string> CreateMealPlanShoppingListAsync(JsonElement plan, CancellationToken cancellationToken)
+    {
+        var options = configuration.GetSection("AzureOpenAI").Get<VehicleServiceSummaryOptions>() ?? new();
+        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Deployment) || string.IsNullOrWhiteSpace(options.ApiKey))
+            throw new InvalidOperationException("AzureOpenAI-konfigurasjonen mangler.");
+        var body = new
+        {
+            messages = new object[]
+            {
+                new { role = "system", content = "Du lager en norsk handleliste fra en families matplan. Samle like ingredienser, trekk fra det som allerede finnes på lageret, og grupper listen i kategorier. Svar kort med vare og mengde/enhet når det finnes. Ikke finn på mengder; marker manglende mengde som 'etter behov'." },
+                new { role = "user", content = plan.GetRawText() }
+            },
+            temperature = 0.2,
+            max_tokens = 500
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{options.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(options.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(options.ApiVersion)}")
+        { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+        request.Headers.Add("api-key", options.ApiKey);
+        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        return ExtractAssistantContent(response, await response.Content.ReadAsStringAsync(cancellationToken));
+    }
+
     public async Task<string> CreateDieselPriceAnalysisAsync(IReadOnlyList<DieselPriceAnalysisPoint> points, CancellationToken cancellationToken)
     {
         if (points.Count == 0) return "Det finnes ikke nok prisdata til å analysere grafen.";
@@ -298,6 +321,12 @@ public sealed class VehicleServiceSummaryEndpoint : IEndpointDefinition
             IReadOnlyList<VehicleServiceSummaryService.FoodStorageAnalysisItem> items,
             VehicleServiceSummaryService service,
             CancellationToken cancellationToken) => Results.Ok(new { analysis = await service.CreateFoodStorageAnalysisAsync(items, cancellationToken) }))
+            .RequireAuthorization();
+
+        app.MapPost("api/ai/meal-plan-shopping-list", async (
+            JsonElement plan,
+            VehicleServiceSummaryService service,
+            CancellationToken cancellationToken) => Results.Ok(new { analysis = await service.CreateMealPlanShoppingListAsync(plan, cancellationToken) }))
             .RequireAuthorization();
 
         app.MapPost("api/ai/food-receipt-analysis", async (

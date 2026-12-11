@@ -7,6 +7,7 @@
 @inject MealPlanningService Meals
 @inject IFoodStorageService Food
 @inject NavigationManager Navigation
+@inject IHttpClientFactory HttpFactory
 
 <PageTitle>Oppskrifter og matplan</PageTitle>
 <div class="container-xxl page-section mt-3 meal-page">
@@ -156,7 +157,11 @@
             <p class="text-muted">Alle måltider er summert før lageret trekkes fra. Lagerstatusen er et øyeblikksbilde; planlegging reserverer eller trekker ikke varer fra lageret.</p>
             @if (plan.Count == 0) { <p>Legg til måltider for å se behov og manglende varer.</p> }
             else { <AvailabilityTable Items="PlanAvailability" /> }
-            <a class="btn btn-outline-primary" href="/food-shopping-list">Åpne handlelister</a>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-primary" disabled="@(busy || analyzingShoppingList)" @onclick="CreateShoppingListWithAi">✨ @(analyzingShoppingList ? "Lager handleliste…" : "Lag handleliste med AI")</button>
+                <a class="btn btn-outline-primary" href="/food-shopping-list">Åpne handlelister</a>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(shoppingListAnalysis)) { <div class="alert alert-info mt-3 mb-0"><strong>AI-handleliste</strong><p class="mb-0 mt-2" style="white-space:pre-wrap">@shoppingListAnalysis</p></div> }
         </div></section>
     }
 </div>
@@ -165,6 +170,8 @@
     private bool IsPlan => Navigation.Uri.Split('?')[0].EndsWith("/food-meal-plan");
     private bool loading = true, loaded, busy;
     private string? error, notice;
+    private string? shoppingListAnalysis;
+    private bool analyzingShoppingList;
     private string search = "";
     private List<RecipeDto> recipes = new();
     private IReadOnlyList<FoodStockItemModel> stock = Array.Empty<FoodStockItemModel>();
@@ -183,6 +190,22 @@
     private List<IngredientAvailability> Availability(RecipeDto recipe, int servings) => MealStockCalculator.Calculate(MealStockCalculator.ForRecipe(recipe, servings), Inventory);
     private List<IngredientAvailability> PlanAvailability => MealStockCalculator.Calculate(plan.SelectMany(m =>
         recipes.Where(r => r.Id == m.RecipeId).SelectMany(r => MealStockCalculator.ForRecipe(r, m.Servings))), Inventory);
+
+    private async Task CreateShoppingListWithAi()
+    {
+        if (analyzingShoppingList || plan.Count == 0) return;
+        analyzingShoppingList = true; shoppingListAnalysis = null;
+        try
+        {
+            var payload = new { meals = plan.Select(m => new { m.Date, m.Meal, m.RecipeName, m.Servings }), missing = PlanAvailability.Where(x => x.Missing > 0).Select(x => new { x.Name, x.Missing, x.Unit }) };
+            using var response = await HttpFactory.CreateClient("ApiAuthed").PostAsJsonAsync("api/ai/meal-plan-shopping-list", payload);
+            var result = await response.Content.ReadFromJsonAsync<AiAnalysisResponse>();
+            shoppingListAnalysis = response.IsSuccessStatusCode ? result?.Analysis ?? "AI-en returnerte ingen handleliste." : $"Kunne ikke lage handleliste. HTTP {(int)response.StatusCode}.";
+        }
+        catch (Exception ex) { shoppingListAnalysis = $"Kunne ikke lage handleliste: {ex.Message}"; }
+        finally { analyzingShoppingList = false; }
+    }
+    private sealed record AiAnalysisResponse(string? Analysis);
 
     protected override Task OnInitializedAsync() => Reload();
     protected override async Task OnAfterRenderAsync(bool firstRender)

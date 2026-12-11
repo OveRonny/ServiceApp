@@ -194,6 +194,7 @@ public static class GetDashboard
                     .FirstOrDefault()?.Mileage;
 
                 lastConsumptionByVehicle.TryGetValue(v.Id, out var lastFuel);
+                latestMileage ??= lastFuel?.MileageHistory?.Mileage;
                 lastServiceByVehicle.TryGetValue(v.Id, out var lastService);
 
                 insuranceByVehicle.TryGetValue(v.Id, out var insurance);

@@ -25,6 +25,37 @@ public sealed class VehicleServiceSummaryService(
     public sealed record DieselPriceAnalysisPoint(string Date, decimal PricePerLiter);
     public sealed record FoodStorageAnalysisItem(string Name, decimal Quantity, string Unit, string? BestBeforeDate, decimal? MinimumQuantity, string? Category);
 
+    public async Task<string> AnalyzeFoodReceiptAsync(byte[] imageBytes, string contentType, CancellationToken cancellationToken)
+    {
+        var options = configuration.GetSection("AzureOpenAI").Get<VehicleServiceSummaryOptions>() ?? new();
+        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Deployment) || string.IsNullOrWhiteSpace(options.ApiKey))
+            throw new InvalidOperationException("AzureOpenAI-konfigurasjonen mangler.");
+        var imageData = Convert.ToBase64String(imageBytes);
+        var body = new
+        {
+            messages = new object[]
+            {
+                new { role = "system", content = "Du leser norske dagligvarekvitteringer. Svar på norsk med en ryddig liste over varer, antall og pris når det kan leses. Ikke gjett uklare varer eller tall. Marker usikre linjer med spørsmålstegn. Ta også med butikk og kjøpsdato hvis det kan leses." },
+                new { role = "user", content = new object[]
+                {
+                    new { type = "text", text = "Les denne kvitteringen og hent ut varene." },
+                    new { type = "image_url", image_url = new { url = $"data:{contentType};base64,{imageData}", detail = "high" } }
+                } }
+            },
+            temperature = 0.1,
+            max_tokens = 700
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{options.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(options.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(options.ApiVersion)}")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("api-key", options.ApiKey);
+        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        return ExtractAssistantContent(response, responseText);
+    }
+
     public async Task<string> CreateFoodStorageAnalysisAsync(IReadOnlyList<FoodStorageAnalysisItem> items, CancellationToken cancellationToken)
     {
         if (items.Count == 0) return "Det finnes ikke registrerte matvarer å analysere.";
@@ -246,5 +277,21 @@ public sealed class VehicleServiceSummaryEndpoint : IEndpointDefinition
             VehicleServiceSummaryService service,
             CancellationToken cancellationToken) => Results.Ok(new { analysis = await service.CreateFoodStorageAnalysisAsync(items, cancellationToken) }))
             .RequireAuthorization();
+
+        app.MapPost("api/ai/food-receipt-analysis", async (
+            IFormFile receipt,
+            VehicleServiceSummaryService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (receipt.Length == 0 || !receipt.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                return Results.BadRequest("Last opp et bilde av kvitteringen.");
+            if (receipt.Length > 10 * 1024 * 1024)
+                return Results.BadRequest("Kvitteringsbildet kan ikke være større enn 10 MB.");
+            await using var stream = receipt.OpenReadStream();
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory, cancellationToken);
+            var analysis = await service.AnalyzeFoodReceiptAsync(memory.ToArray(), receipt.ContentType, cancellationToken);
+            return Results.Ok(new { analysis });
+        }).RequireAuthorization();
     }
 }

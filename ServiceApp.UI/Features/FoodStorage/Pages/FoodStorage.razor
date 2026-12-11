@@ -3,6 +3,7 @@
 @using ServiceApp.UI.Features.FoodStorage.Models
 @using ServiceApp.UI.Features.FoodStorage.Services
 @inject IFoodStorageService FoodStorageService
+@inject IHttpClientFactory HttpFactory
 @using ServiceApp.UI.Features.FoodStorage.Components
 
 <PageTitle>Matlager</PageTitle>
@@ -16,6 +17,20 @@
     </div>
 
 <div class="d-flex flex-wrap gap-2 mb-3"><a class="btn btn-outline-primary" href="/food-recipes">Matretter og oppskrifter</a><a class="btn btn-outline-primary" href="/food-meal-plan">Matplan og manglende varer</a></div>
+    <details class="stock-tool mb-3">
+        <summary><span>📷 Les kvittering med AI</span><small>Ta bilde og få varene hentet ut automatisk</small></summary>
+        <div class="stock-tool-body">
+            <InputFile OnChange="AnalyzeReceiptAsync" accept="image/*" />
+            @if (_receiptLoading)
+            {
+                <p class="mt-2 mb-0">Leser kvitteringen...</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(_receiptAnalysis))
+            {
+                <div class="alert alert-info mt-3 mb-0"><strong>Forslag fra kvitteringen</strong><p class="mb-0 mt-2" style="white-space: pre-wrap">@_receiptAnalysis</p></div>
+            }
+        </div>
+    </details>
     @if (!string.IsNullOrWhiteSpace(errorMessage))
     {
         <div class="alert alert-danger">@errorMessage</div>
@@ -191,10 +206,43 @@
     private bool isLoading = true;
     private bool showOutOfStock;
     private int shoppingListVersion;
+    private bool _receiptLoading;
+    private string? _receiptAnalysis;
 
     private bool showMissingPrices;
     private bool isOpeningInventory;
     protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task AnalyzeReceiptAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        if (file is null) return;
+        _receiptLoading = true;
+        _receiptAnalysis = null;
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            var fileContent = new StreamContent(stream);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
+            content.Add(fileContent, "receipt", file.Name);
+            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsync("api/ai/food-receipt-analysis", content);
+            var result = await response.Content.ReadFromJsonAsync<ReceiptAnalysisResponse>();
+            _receiptAnalysis = response.IsSuccessStatusCode
+                ? result?.Analysis ?? "AI-en returnerte ingen tekst."
+                : $"Kvitteringen kunne ikke leses. HTTP {(int)response.StatusCode}.";
+        }
+        catch (Exception ex)
+        {
+            _receiptAnalysis = $"Kvitteringen kunne ikke leses: {ex.Message}";
+        }
+        finally
+        {
+            _receiptLoading = false;
+        }
+    }
+
+    private sealed record ReceiptAnalysisResponse(string? Analysis);
 
     private async Task LookupBarcodeAsync()
     {

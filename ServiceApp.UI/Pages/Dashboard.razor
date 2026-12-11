@@ -57,6 +57,51 @@ else
             </div>
         </div>
 
+        <div class="dashboard-content-grid">
+            <section class="dashboard-content-panel">
+                <div class="content-panel-heading">
+                    <div><h2>Kommende oppgaver</h2><p>Ting som kan følges opp</p></div>
+                    <span class="task-count">@DashboardAlertCount</span>
+                </div>
+                <div class="task-list">
+                    @if (FoodBelowMinimumCount > 0)
+                    {
+                        <NavLink href="/food-shopping-list" class="task-item task-item--warning"><span>🛒</span><div><strong>Handleliste trenger oppfølging</strong><small>@FoodBelowMinimumCount varetyper under minimum</small></div><b>→</b></NavLink>
+                    }
+                    @if (FoodExpiringSoonCount > 0 || FoodFrozenExpiringSoonCount > 0)
+                    {
+                        <NavLink href="/food-storage" class="task-item task-item--warning"><span>⏳</span><div><strong>Matvarer nærmer seg utløpsdato</strong><small>@(FoodExpiringSoonCount + FoodFrozenExpiringSoonCount) partier bør sjekkes</small></div><b>→</b></NavLink>
+                    }
+                    @if (FoodFrozenExpiredCount > 0)
+                    {
+                        <NavLink href="/food-storage" class="task-item task-item--danger"><span>⚠️</span><div><strong>Utgåtte frysevarer</strong><small>@FoodFrozenExpiredCount partier er eldre enn to år</small></div><b>→</b></NavLink>
+                    }
+                    @if (DashboardAlertCount == 0)
+                    {
+                        <div class="task-empty"><span>✓</span><div><strong>Ingen oppgaver akkurat nå</strong><small>Dashboardet er oppdatert</small></div></div>
+                    }
+                </div>
+            </section>
+
+            <section class="dashboard-content-panel">
+                <div class="content-panel-heading"><div><h2>Kjøretøyoversikt</h2><p>Rask status for bilene dine</p></div><NavLink href="/vehicles">Alle kjøretøy</NavLink></div>
+                <div class="compact-vehicle-list">
+                    @foreach (var vehicle in _data.Vehicles.Summaries)
+                    {
+                        <div class="compact-vehicle-card">
+                            <div class="compact-vehicle-main"><span class="vehicle-dot">🚗</span><div><strong>@vehicle.Make @vehicle.Model</strong><small>@vehicle.LicensePlate</small></div></div>
+                            <div class="compact-vehicle-stats"><span><small>Km</small><b>@(vehicle.LatestMileage?.ToString("N0") ?? "–")</b></span><span><small>Siste service</small><b>@(vehicle.LastServiceDate?.ToString("dd.MM.yy") ?? "–")</b></span><span><small>Siste tanking</small><b>@(vehicle.LastFuelLiters?.ToString("F1") ?? "–") L</b></span></div>
+                            <div class="compact-vehicle-actions"><NavLink href="@($"consumptionrecords/{vehicle.Id}")">Forbruk</NavLink><NavLink href="@($"servicerecords/{vehicle.Id}")">Service</NavLink></div>
+                        </div>
+                    }
+                    @if (!_data.Vehicles.Summaries.Any())
+                    {
+                        <p class="empty-panel-msg">Ingen kjøretøy registrert.</p>
+                    }
+                </div>
+            </section>
+        </div>
+
         <div class="dashboard-chart-grid">
             <section class="dashboard-mini-panel">
                 <div class="mini-panel-heading"><div><h2>Kilometerstand</h2><p>Siste registrerte verdi per kjøretøy</p></div><span>km</span></div>

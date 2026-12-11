@@ -292,6 +292,6 @@ public sealed class VehicleServiceSummaryEndpoint : IEndpointDefinition
             await stream.CopyToAsync(memory, cancellationToken);
             var analysis = await service.AnalyzeFoodReceiptAsync(memory.ToArray(), receipt.ContentType, cancellationToken);
             return Results.Ok(new { analysis });
-        }).RequireAuthorization();
+        }).RequireAuthorization().DisableAntiforgery();
     }
 }

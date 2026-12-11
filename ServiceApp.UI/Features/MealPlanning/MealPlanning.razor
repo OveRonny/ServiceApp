@@ -158,6 +158,11 @@
             @if (plan.Count == 0) { <p>Legg til måltider for å se behov og manglende varer.</p> }
             else { <AvailabilityTable Items="PlanAvailability" /> }
             <div class="d-flex flex-wrap gap-2">
+                <label class="d-flex align-items-center gap-2">Antall uker
+                    <select class="form-select form-select-sm" style="width:auto" @bind="shoppingListWeeks">
+                        <option value="1">1 uke</option><option value="2">2 uker</option><option value="3">3 uker</option><option value="4">4 uker</option>
+                    </select>
+                </label>
                 <button class="btn btn-primary" disabled="@(busy || analyzingShoppingList)" @onclick="CreateShoppingListWithAi">✨ @(analyzingShoppingList ? "Lager handleliste…" : "Lag handleliste med AI")</button>
                 <a class="btn btn-outline-primary" href="/food-shopping-list">Åpne handlelister</a>
             </div>
@@ -172,6 +177,7 @@
     private string? error, notice;
     private string? shoppingListAnalysis;
     private bool analyzingShoppingList;
+    private int shoppingListWeeks = 1;
     private string search = "";
     private List<RecipeDto> recipes = new();
     private IReadOnlyList<FoodStockItemModel> stock = Array.Empty<FoodStockItemModel>();
@@ -193,11 +199,15 @@
 
     private async Task CreateShoppingListWithAi()
     {
-        if (analyzingShoppingList || plan.Count == 0) return;
+        if (analyzingShoppingList) return;
         analyzingShoppingList = true; shoppingListAnalysis = null;
         try
         {
-            var payload = new { meals = plan.Select(m => new { m.Date, m.Meal, m.RecipeName, m.Servings }), missing = PlanAvailability.Where(x => x.Missing > 0).Select(x => new { x.Name, x.Missing, x.Unit }) };
+            var weeks = Math.Clamp(shoppingListWeeks, 1, 4);
+            var plannedMeals = await Meals.Plan(weekStart, weekStart.AddDays(weeks * 7 - 1));
+            if (plannedMeals.Count == 0) { shoppingListAnalysis = "Det finnes ingen planlagte måltider i dette tidsrommet."; return; }
+            var plannedAvailability = AvailabilityForPlan(plannedMeals);
+            var payload = new { weeks, meals = plannedMeals.Select(m => new { m.Date, m.Meal, m.RecipeName, m.Servings }), missing = plannedAvailability.Where(x => x.Missing > 0).Select(x => new { x.Name, x.Missing, x.Unit }) };
             using var response = await HttpFactory.CreateClient("ApiAuthed").PostAsJsonAsync("api/ai/meal-plan-shopping-list", payload);
             var result = await response.Content.ReadFromJsonAsync<AiAnalysisResponse>();
             shoppingListAnalysis = response.IsSuccessStatusCode ? result?.Analysis ?? "AI-en returnerte ingen handleliste." : $"Kunne ikke lage handleliste. HTTP {(int)response.StatusCode}.";
@@ -205,6 +215,8 @@
         catch (Exception ex) { shoppingListAnalysis = $"Kunne ikke lage handleliste: {ex.Message}"; }
         finally { analyzingShoppingList = false; }
     }
+    private List<IngredientAvailability> AvailabilityForPlan(IEnumerable<MealDto> meals) => MealStockCalculator.Calculate(meals.SelectMany(m =>
+        recipes.Where(r => r.Id == m.RecipeId).SelectMany(r => MealStockCalculator.ForRecipe(r, m.Servings))), Inventory);
     private sealed record AiAnalysisResponse(string? Analysis);
 
     protected override Task OnInitializedAsync() => Reload();

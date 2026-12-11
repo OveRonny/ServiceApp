@@ -13,6 +13,8 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
         group.MapGet("/products/barcode/{barcode}", LookupBarcodeAsync);
         group.MapPost("/products/manual", CreateManualProductAsync);
         group.MapGet("/stock", GetStockAsync);
+        group.MapPost("/sample-data", CreateSampleDataAsync);
+        group.MapPost("/receipt-import", ImportReceiptItemsAsync);
         group.MapPost("/stock", CreateStockItemAsync);
         group.MapPost("/stock/{id:int}/price", RecordStockPriceAsync);
         group.MapPut("/stock/{id:int}", UpdateStockItemAsync);
@@ -118,6 +120,128 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
             return ToDto(item, latestPurchase?.UnitPrice, latestPurchase?.FoodStoreId);
         }).ToList();
         return Results.Ok(stock);
+    }
+
+    private static async Task<IResult> CreateSampleDataAsync(ApplicationDbContext db, ICurrentUser currentUser, CancellationToken cancellationToken)
+    {
+        var familyId = await currentUser.GetFamilyIdAsync(cancellationToken);
+        if (familyId is null) return Results.Unauthorized();
+
+        var samples = new[]
+        {
+            (Name: "Kyllingfilet", Quantity: 2m, Unit: "stk", Minimum: 1m, Days: 2),
+            (Name: "Ris", Quantity: 1m, Unit: "kg", Minimum: 1m, Days: 365),
+            (Name: "Paprika", Quantity: 3m, Unit: "stk", Minimum: 2m, Days: 5),
+            (Name: "Matfløte", Quantity: 1m, Unit: "stk", Minimum: 1m, Days: 4),
+            (Name: "Tomatbønner", Quantity: 0m, Unit: "bokser", Minimum: 2m, Days: 180),
+            (Name: "Hvetemel", Quantity: 2m, Unit: "kg", Minimum: 1m, Days: 240)
+        };
+
+        var created = 0;
+        foreach (var sample in samples)
+        {
+            var product = await db.FoodProducts.SingleOrDefaultAsync(x => x.Name == sample.Name, cancellationToken);
+            if (product is null)
+            {
+                product = new FoodProduct { Name = sample.Name, Source = "Sample data" };
+                db.FoodProducts.Add(product);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            var exists = await db.FoodStockItems.AnyAsync(x => x.FamilyId == familyId.Value && x.FoodProductId == product.Id, cancellationToken);
+            if (exists) continue;
+
+            db.FoodStockItems.Add(new FoodStockItem
+            {
+                FamilyId = familyId.Value,
+                FoodProductId = product.Id,
+                Quantity = sample.Quantity,
+                MinimumQuantity = sample.Minimum,
+                Unit = sample.Unit,
+                Location = "Matlager",
+                BestBeforeDate = DateOnly.FromDateTime(DateTime.Today.AddDays(sample.Days)),
+                PurchasedDate = DateOnly.FromDateTime(DateTime.Today)
+            });
+            created++;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new { created });
+    }
+
+    private sealed record ReceiptImportItem(string Name, decimal Quantity, string Unit, decimal? TotalPrice, DateOnly? PurchasedDate, string? Category);
+    private sealed record ReceiptImportRequest(int? FoodStoreId, IReadOnlyList<ReceiptImportItem> Items);
+
+    private static async Task<IResult> ImportReceiptItemsAsync(ReceiptImportRequest request, ApplicationDbContext db, ICurrentUser currentUser, CancellationToken cancellationToken)
+    {
+        var familyId = await currentUser.GetFamilyIdAsync(cancellationToken);
+        if (familyId is null) return Results.Unauthorized();
+        var imported = 0;
+        FoodStore? receiptStore = null;
+        if (request.FoodStoreId is int storeId && !await db.FoodStores.AnyAsync(x => x.Id == storeId && x.FamilyId == familyId.Value, cancellationToken))
+            return Results.BadRequest("Butikken finnes ikke for familien.");
+        if (request.FoodStoreId is int selectedStoreId)
+            receiptStore = await db.FoodStores.SingleAsync(x => x.Id == selectedStoreId && x.FamilyId == familyId.Value, cancellationToken);
+        else if (request.Items.Any(item => item.TotalPrice is > 0))
+        {
+            receiptStore = await db.FoodStores.SingleOrDefaultAsync(x => x.FamilyId == familyId.Value && x.Name == "Kvittering", cancellationToken);
+            if (receiptStore is null)
+            {
+                receiptStore = new FoodStore { FamilyId = familyId.Value, Name = "Kvittering" };
+                db.FoodStores.Add(receiptStore);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+        }
+        foreach (var input in request.Items.Where(x => !string.IsNullOrWhiteSpace(x.Name) && x.Quantity > 0))
+        {
+            var product = await db.FoodProducts.SingleOrDefaultAsync(x => x.Name == input.Name.Trim(), cancellationToken);
+            if (product is null)
+            {
+                product = new FoodProduct { Name = input.Name.Trim(), Source = "Kvittering" };
+                db.FoodProducts.Add(product);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            int? categoryId = null;
+            if (!string.IsNullOrWhiteSpace(input.Category))
+            {
+                var category = await db.FoodCategories.SingleOrDefaultAsync(x => x.FamilyId == familyId.Value && x.Name == input.Category.Trim(), cancellationToken);
+                if (category is null)
+                {
+                    category = new FoodCategory { FamilyId = familyId.Value, Name = input.Category.Trim() };
+                    db.FoodCategories.Add(category);
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+                categoryId = category.Id;
+            }
+            var stock = await db.FoodStockItems.SingleOrDefaultAsync(x => x.FamilyId == familyId.Value && x.FoodProductId == product.Id, cancellationToken);
+            if (stock is null)
+            {
+                db.FoodStockItems.Add(new FoodStockItem { FamilyId = familyId.Value, FoodProductId = product.Id, FoodCategoryId = categoryId, Quantity = input.Quantity, Unit = input.Unit, Location = "Matlager", PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today) });
+            }
+            else
+            {
+                stock.Quantity += input.Quantity;
+                stock.FoodCategoryId ??= categoryId;
+                stock.PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today);
+                stock.UpdatedAt = DateTimeOffset.UtcNow;
+            }
+            if (receiptStore is not null && input.TotalPrice is > 0)
+            {
+                db.FoodPurchases.Add(new FoodPurchase
+                {
+                    FamilyId = familyId.Value,
+                    FoodProductId = product.Id,
+                    FoodStoreId = receiptStore.Id,
+                    Quantity = input.Quantity,
+                    Unit = input.Unit,
+                    TotalPrice = input.TotalPrice.Value,
+                    PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today)
+                });
+            }
+            imported++;
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new { imported });
     }
 
     private static async Task<IResult> CreateStockItemAsync(CreateFoodStockItemRequest request,

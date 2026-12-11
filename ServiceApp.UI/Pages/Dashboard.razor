@@ -18,7 +18,139 @@ else if (_data == null)
 else
 {
     <div class="dashboard-page">
-        <h1 class="dashboard-title">Dashbord</h1>
+        <div class="dashboard-heading">
+            <div>
+                <span class="dashboard-eyebrow">Familieoversikt</span>
+                <h1 class="dashboard-title">Dashbord</h1>
+                <p class="dashboard-intro">Alt det viktigste samlet på ett sted.</p>
+            </div>
+            <div class="dashboard-quick-actions">
+                <NavLink href="/consumptionrecord" class="dashboard-action">⛽ Registrer tanking</NavLink>
+                <NavLink href="/servicerecord/create" class="dashboard-action">🔧 Registrer service</NavLink>
+            </div>
+        </div>
+
+        <div class="dashboard-overview-grid">
+            <div class="overview-card overview-card--blue">
+                <span class="overview-icon">🚗</span>
+                <span class="overview-label">Kjøretøy</span>
+                <strong>@_data.Vehicles.TotalVehicles</strong>
+                <small>registrerte kjøretøy</small>
+            </div>
+            <div class="overview-card overview-card--orange">
+                <span class="overview-icon">⛽</span>
+                <span class="overview-label">Siste tanking</span>
+                <strong>@LatestFuelDateText</strong>
+                <small>@LatestFuelText</small>
+            </div>
+            <div class="overview-card overview-card--green">
+                <span class="overview-icon">🔧</span>
+                <span class="overview-label">Siste service</span>
+                <strong>@LatestServiceDateText</strong>
+                <small>@LatestServiceText</small>
+            </div>
+            <div class="overview-card @(DashboardAlertCount > 0 ? "overview-card--warning" : "overview-card--green")">
+                <span class="overview-icon">@(DashboardAlertCount > 0 ? "⚠️" : "✓")</span>
+                <span class="overview-label">Varsler</span>
+                <strong>@DashboardAlertCount</strong>
+                <small>@(DashboardAlertCount > 0 ? "krever oppfølging" : "Alt ser bra ut")</small>
+            </div>
+        </div>
+
+        <div class="dashboard-content-grid">
+            <section class="dashboard-content-panel">
+                <div class="content-panel-heading"><div><h2>Kjøretøyoversikt</h2><p>Rask status for bilene dine</p></div><NavLink href="/vehicles">Alle kjøretøy</NavLink></div>
+                <div class="compact-vehicle-list">
+                    @foreach (var vehicle in _data.Vehicles.Summaries)
+                    {
+                        <div class="compact-vehicle-card">
+                            <div class="compact-vehicle-main"><span class="vehicle-dot">🚗</span><div><strong>@vehicle.Make @vehicle.Model</strong><small>@vehicle.LicensePlate</small></div></div>
+                            <div class="compact-vehicle-stats"><span><small>Siste km</small><b>@(vehicle.LatestMileage?.ToString("N0") ?? "–")</b></span><span><small>Siste service</small><b>@(vehicle.LastServiceDate?.ToString("dd.MM.yy") ?? "–")</b></span><span><small>Siste tanking</small><b>@(vehicle.LastFuelLiters?.ToString("F1") ?? "–") L</b></span></div>
+                            @if (vehicle.InsuranceCompany is not null && vehicle.InsuranceAnnualLimit is > 0)
+                            {
+                                var used = vehicle.InsuranceUsedKm ?? 0;
+                                var limit = vehicle.InsuranceAnnualLimit.Value;
+                                var percent = Math.Clamp(used * 100d / limit, 0, 100);
+                                <div class="compact-insurance"><div><small>Forsikring · @vehicle.InsuranceCompany</small><strong>@used.ToString("N0") / @limit.ToString("N0") km</strong></div><i><b style="width:@percent.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)%"></b></i><small>@((vehicle.InsuranceRemainingKm ?? 0).ToString("N0")) km gjenstår</small></div>
+                            }
+                            @if (vehicle.FuelHistory.Count(point => point.LitersPerMil.HasValue) >= 2)
+                            {
+                                <div class="compact-fuel-chart" title="Forbruk i liter per mil">
+                                    <div><small>Forbruk siste tankinger</small><strong>@vehicle.FuelHistory.LastOrDefault(point => point.LitersPerMil.HasValue)?.LitersPerMil?.ToString("F2") l/mil</strong></div>
+                                    <svg viewBox="0 0 180 42" preserveAspectRatio="none" role="img" aria-label="Forbruk siste tankinger">
+                                        <polyline points="@FuelPolylinePoints(vehicle.FuelHistory)" class="compact-fuel-line" />
+                                    </svg>
+                                </div>
+                            }
+                            <div class="compact-vehicle-actions"><NavLink href="@($"consumptionrecords/{vehicle.Id}")">Forbruk</NavLink><NavLink href="@($"servicerecords/{vehicle.Id}")">Service</NavLink></div>
+                        </div>
+                    }
+                    @if (!_data.Vehicles.Summaries.Any())
+                    {
+                        <p class="empty-panel-msg">Ingen kjøretøy registrert.</p>
+                    }
+                </div>
+            </section>
+        </div>
+
+        <div class="dashboard-family-grid">
+            <section class="dashboard-family-card dashboard-family-card--food">
+                <div class="family-card-heading"><span>🥫</span><div><h2>Matlager</h2><small>Rask status</small></div><NavLink href="/food-storage">Åpne</NavLink></div>
+                <div class="family-card-main"><strong>@TotalFoodStockValue.ToString("N2") kr</strong><small>lagerverdi</small></div>
+                <div class="family-card-stats"><span><b>@FoodInStockCount</b><small>på lager</small></span><span><b>@FoodOutOfStockCount</b><small>tomt</small></span><span><b>@FoodBelowMinimumCount</b><small>under min.</small></span></div>
+                <button class="food-sample-button" type="button" @onclick="AddFoodSampleDataAsync" disabled="@_foodSampleLoading">@( _foodSampleLoading ? "Legger inn..." : "Legg inn eksempeldata")</button>
+                <button class="food-ai-button" type="button" @onclick="AnalyzeFoodStorageAsync" disabled="@_foodAiLoading">✨ @(_foodAiLoading ? "Finner oppskrifter..." : "Finn oppskrifter fra lageret")</button>
+                @if (!string.IsNullOrWhiteSpace(_foodAiAnalysis))
+                {
+                    <div class="food-ai-result"><strong>Oppskrifter og handleliste</strong><p>@_foodAiAnalysis</p></div>
+                }
+            </section>
+            <section class="dashboard-family-card">
+                <div class="family-card-heading"><span>🎬</span><div><h2>Filmer</h2><small>Filmoversikt</small></div><NavLink href="/watched-movies">Åpne</NavLink></div>
+                <div class="family-card-stats family-card-stats--large"><span><b>@_data.Movies.TotalWatched</b><small>sett</small></span><span><b>@_data.Movies.TotalInWatchlist</b><small>i liste</small></span><span><b>@_data.Movies.TotalHoursWatched</b><small>timer</small></span></div>
+            </section>
+            <section class="dashboard-family-card">
+                <div class="family-card-heading"><span>📺</span><div><h2>TV-serier</h2><small>Serieoversikt</small></div><NavLink href="/watched-tv-series">Åpne</NavLink></div>
+                <div class="family-card-stats family-card-stats--large"><span><b>@_data.TvSeries.TotalEpisodesWatched</b><small>episoder</small></span><span><b>@_data.TvSeries.TotalSeasonsWatched</b><small>sesonger</small></span><span><b>@_data.TvSeries.TotalInWatchlist</b><small>i liste</small></span></div>
+            </section>
+        </div>
+
+        <div class="dashboard-chart-grid">
+            <section class="dashboard-mini-panel">
+                <div class="mini-panel-heading"><div><h2>Kilometerstand</h2><p>Siste registrerte verdi per kjøretøy</p></div><span>km</span></div>
+                @if (_data.Vehicles.Summaries.Any(x => x.LatestMileage.HasValue))
+                {
+                    var maxMileage = _data.Vehicles.Summaries.Where(x => x.LatestMileage.HasValue).Max(x => x.LatestMileage!.Value);
+                    <div class="mileage-chart">
+                        @foreach (var vehicle in _data.Vehicles.Summaries.Where(x => x.LatestMileage.HasValue))
+                        {
+                            var height = maxMileage > 0 ? Math.Max(8, vehicle.LatestMileage.GetValueOrDefault() * 100 / maxMileage) : 8;
+                            <div class="mileage-column" title="@vehicle.Make @vehicle.Model: @vehicle.LatestMileage.Value.ToString("N0") km">
+                                <div class="mileage-value">@vehicle.LatestMileage.Value.ToString("N0")</div>
+                                <div class="mileage-bar" style="height:@height%"></div>
+                                <small>@vehicle.Make</small>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="empty-panel-msg">Ingen kilometerdata registrert.</p>
+                }
+            </section>
+            <section class="dashboard-mini-panel">
+                <div class="mini-panel-heading"><div><h2>Matlagerstatus</h2><p>Fordeling av varetyper</p></div><NavLink href="/food-storage">Åpne</NavLink></div>
+                <div class="stock-bars">
+                    <div><span>På lager</span><strong>@FoodInStockCount</strong><i><b style="width:@StockPercent(FoodInStockCount)%"></b></i></div>
+                    <div><span>Under minimum</span><strong>@FoodBelowMinimumCount</strong><i><b class="bar-warning" style="width:@StockPercent(FoodBelowMinimumCount)%"></b></i></div>
+                    <div><span>Tomt</span><strong>@FoodOutOfStockCount</strong><i><b class="bar-danger" style="width:@StockPercent(FoodOutOfStockCount)%"></b></i></div>
+                </div>
+            </section>
+        </div>
+
+        <div class="dashboard-section-heading">
+            <div><h2>Familieinnhold</h2><p>Film, TV og matlager samlet i samme oversikt.</p></div>
+        </div>
 
         <!-- ── STAT CARDS ──────────────────────────────────────────── -->
         <div class="stat-grid">
@@ -254,6 +386,9 @@ else
     private string _errorStatus = "";
     private IReadOnlyList<FoodStockItemModel> _foodStock = [];
     private bool _foodLoading = true;
+    private bool _foodAiLoading;
+    private string? _foodAiAnalysis;
+    private bool _foodSampleLoading;
 
     protected override async Task OnInitializedAsync()
     {
@@ -306,4 +441,89 @@ else
         x.FrozenDate > DateOnly.FromDateTime(DateTime.Today.AddYears(-2)));
     private int FoodFrozenExpiredCount => ActiveFrozenBatches.Count(x =>
         x.FrozenDate <= DateOnly.FromDateTime(DateTime.Today.AddYears(-2)));
+
+    private VehicleSummaryDashboard? LatestFuelVehicle => _data?.Vehicles.Summaries
+        .Where(x => x.LastFuelDate.HasValue)
+        .OrderByDescending(x => x.LastFuelDate)
+        .FirstOrDefault();
+
+    private VehicleSummaryDashboard? LatestServiceVehicle => _data?.Vehicles.Summaries
+        .Where(x => x.LastServiceDate.HasValue)
+        .OrderByDescending(x => x.LastServiceDate)
+        .FirstOrDefault();
+
+    private string LatestFuelDateText => LatestFuelVehicle?.LastFuelDate?.ToString("d. MMM") ?? "Ingen data";
+    private string LatestFuelText => LatestFuelVehicle?.LastFuelLiters is { } liters ? $"{liters:F1} liter" : "Registrer første tanking";
+    private string LatestServiceDateText => LatestServiceVehicle?.LastServiceDate?.ToString("d. MMM") ?? "Ingen data";
+    private string LatestServiceText => LatestServiceVehicle?.LastServiceType ?? "Registrer første service";
+    private int DashboardAlertCount => FoodBelowMinimumCount + FoodExpiringSoonCount + FoodFrozenExpiringSoonCount + FoodFrozenExpiredCount;
+    private int StockPercent(int value)
+    {
+        var total = FoodInStockCount + FoodOutOfStockCount;
+        return total == 0 ? 0 : Math.Clamp((int)Math.Round(value * 100d / total), 4, 100);
+    }
+
+    private async Task AnalyzeFoodStorageAsync()
+    {
+        if (_foodAiLoading || _foodStock.Count == 0) return;
+        _foodAiLoading = true;
+        try
+        {
+            var items = _foodStock.Select(item => new
+            {
+                Name = item.Product.Name,
+                item.Quantity,
+                item.Unit,
+                BestBeforeDate = item.BestBeforeDate?.ToString("yyyy-MM-dd"),
+                item.MinimumQuantity,
+                item.Category
+            });
+            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsJsonAsync("api/ai/food-storage-analysis", items);
+            var result = await response.Content.ReadFromJsonAsync<FoodAiResponse>();
+            _foodAiAnalysis = response.IsSuccessStatusCode
+                ? result?.Analysis ?? "AI-en returnerte ingen analyse."
+                : $"Kunne ikke analysere matlageret. HTTP {(int)response.StatusCode}.";
+        }
+        catch (Exception ex)
+        {
+            _foodAiAnalysis = $"Kunne ikke analysere matlageret: {ex.Message}";
+        }
+        finally
+        {
+            _foodAiLoading = false;
+        }
+    }
+
+    private async Task AddFoodSampleDataAsync()
+    {
+        if (_foodSampleLoading) return;
+        _foodSampleLoading = true;
+        try
+        {
+            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsync("api/food-storage/sample-data", null);
+            if (response.IsSuccessStatusCode)
+                _foodStock = await FoodStorageService.GetStockAsync();
+        }
+        finally
+        {
+            _foodSampleLoading = false;
+        }
+    }
+
+    private sealed record FoodAiResponse(string? Analysis);
+
+    private static string FuelPolylinePoints(IReadOnlyList<FuelHistoryDashboard> history)
+    {
+        var points = history.Where(point => point.LitersPerMil.HasValue).TakeLast(8).ToList();
+        if (points.Count < 2) return string.Empty;
+        var max = points.Max(point => point.LitersPerMil!.Value);
+        var min = points.Min(point => point.LitersPerMil!.Value);
+        var range = Math.Max(max - min, .05m);
+        return string.Join(" ", points.Select((point, index) =>
+        {
+            var x = index * 180d / (points.Count - 1);
+            var y = 36d - (double)((point.LitersPerMil!.Value - min) / range) * 28d;
+            return $"{x:F0},{y:F0}";
+        }));
+    }
 }

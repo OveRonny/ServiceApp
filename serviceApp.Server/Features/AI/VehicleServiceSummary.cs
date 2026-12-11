@@ -23,6 +23,65 @@ public sealed class VehicleServiceSummaryService(
 {
     public sealed record ConsumptionAnalysisPoint(string Date, decimal LitersPerMil);
     public sealed record DieselPriceAnalysisPoint(string Date, decimal PricePerLiter);
+    public sealed record FoodStorageAnalysisItem(string Name, decimal Quantity, string Unit, string? BestBeforeDate, decimal? MinimumQuantity, string? Category);
+
+    public async Task<string> AnalyzeFoodReceiptAsync(byte[] imageBytes, string contentType, CancellationToken cancellationToken)
+    {
+        var options = configuration.GetSection("AzureOpenAI").Get<VehicleServiceSummaryOptions>() ?? new();
+        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Deployment) || string.IsNullOrWhiteSpace(options.ApiKey))
+            throw new InvalidOperationException("AzureOpenAI-konfigurasjonen mangler.");
+        var imageData = Convert.ToBase64String(imageBytes);
+        var body = new
+        {
+            messages = new object[]
+            {
+                new { role = "system", content = "Du leser norske dagligvarekvitteringer. Returner kun gyldig JSON uten markdown i formatet {\"storeName\":string|null,\"purchaseDate\":\"yyyy-MM-dd\"|null,\"items\":[{\"name\":string,\"quantity\":number,\"unit\":string,\"totalPrice\":number|null,\"category\":string|null}]}. Foreslå en enkel kategori som Frukt og grønt, Kjøtt og fisk, Meieri, Drikke, Snacks, Tørrvarer eller Annet. Ta kun med faktiske varer, ikke pant eller rabatter som egne varer. Ikke gjett uklare varer eller tall. Bruk quantity 1 og unit stk når antall ikke kan leses." },
+                new { role = "user", content = new object[]
+                {
+                    new { type = "text", text = "Les denne kvitteringen og hent ut varene." },
+                    new { type = "image_url", image_url = new { url = $"data:{contentType};base64,{imageData}", detail = "high" } }
+                } }
+            },
+            temperature = 0.1,
+            max_tokens = 700
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{options.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(options.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(options.ApiVersion)}")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("api-key", options.ApiKey);
+        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        return ExtractAssistantContent(response, responseText);
+    }
+
+    public async Task<string> CreateFoodStorageAnalysisAsync(IReadOnlyList<FoodStorageAnalysisItem> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0) return "Det finnes ikke registrerte matvarer å analysere.";
+        var options = configuration.GetSection("AzureOpenAI").Get<VehicleServiceSummaryOptions>() ?? new();
+        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Deployment) || string.IsNullOrWhiteSpace(options.ApiKey))
+            throw new InvalidOperationException("AzureOpenAI-konfigurasjonen mangler.");
+        var body = new
+        {
+            messages = new object[]
+            {
+                new { role = "system", content = "Du hjelper en norsk familie med matlageret. Svar kort og praktisk på norsk med tre deler. Først varer som bør brukes først basert på holdbarhet. Deretter opptil tre konkrete middagsforslag basert på lageret, med kort beskrivelse. Til slutt en handleliste med manglende ingredienser for forslagene. Skill tydelig mellom varer familien har og varer som må kjøpes. Ikke finn på mengder som ikke står i dataene. Si tydelig når data mangler." },
+                new { role = "user", content = JsonSerializer.Serialize(items) }
+            },
+            temperature = 0.3,
+            max_tokens = 600
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{options.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(options.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(options.ApiVersion)}")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("api-key", options.ApiKey);
+        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        return ExtractAssistantContent(response, responseText);
+    }
 
     public async Task<string> CreateDieselPriceAnalysisAsync(IReadOnlyList<DieselPriceAnalysisPoint> points, CancellationToken cancellationToken)
     {
@@ -164,6 +223,9 @@ public sealed class VehicleServiceSummaryService(
             if (root.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
             {
                 var message = choices[0].GetProperty("message");
+                var finishReason = choices[0].TryGetProperty("finish_reason", out var finishReasonValue)
+                    ? finishReasonValue.ToString()
+                    : "ukjent";
                 if (message.TryGetProperty("content", out var content))
                 {
                     if (content.ValueKind == JsonValueKind.String)
@@ -171,12 +233,18 @@ public sealed class VehicleServiceSummaryService(
 
                     if (content.ValueKind == JsonValueKind.Array)
                     {
-                        var text = string.Join("", content.EnumerateArray()
-                            .Where(item => item.TryGetProperty("text", out _))
-                            .Select(item => item.GetProperty("text").GetString()));
+                        var text = string.Join("", content.EnumerateArray().Select(item =>
+                        {
+                            if (item.TryGetProperty("text", out var textValue)) return textValue.GetString();
+                            if (item.TryGetProperty("output_text", out var outputTextValue)) return outputTextValue.GetString();
+                            return null;
+                        }).Where(value => !string.IsNullOrWhiteSpace(value)));
                         return string.IsNullOrWhiteSpace(text) ? "AI-en returnerte ingen analyse." : text;
                     }
                 }
+
+                if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String)
+                    return $"AI-en kunne ikke lese kvitteringen: {refusal.GetString()}";
             }
         }
         catch (JsonException)
@@ -184,7 +252,20 @@ public sealed class VehicleServiceSummaryService(
             throw new InvalidOperationException("Azure OpenAI returnerte et ugyldig svar. Kontroller deployment og API-versjon.");
         }
 
-        throw new InvalidOperationException("Azure OpenAI returnerte ingen tekst i svaret.");
+        var responseShape = "ukjent";
+        try
+        {
+            using var shapeJson = JsonDocument.Parse(responseText);
+            responseShape = string.Join(",", shapeJson.RootElement.EnumerateObject().Select(property => property.Name));
+            if (shapeJson.RootElement.TryGetProperty("choices", out var shapeChoices) && shapeChoices.GetArrayLength() > 0 && shapeChoices[0].TryGetProperty("message", out var shapeMessage))
+                responseShape += $"; message={string.Join(",", shapeMessage.EnumerateObject().Select(property => property.Name))}";
+        }
+        catch (JsonException)
+        {
+            responseShape = "ugyldig JSON";
+        }
+
+        throw new InvalidOperationException($"Azure OpenAI returnerte ingen tekst i svaret. Felter: {responseShape}");
     }
 }
 
@@ -212,5 +293,27 @@ public sealed class VehicleServiceSummaryEndpoint : IEndpointDefinition
             VehicleServiceSummaryService service,
             CancellationToken cancellationToken) => Results.Ok(new { analysis = await service.CreateDieselPriceAnalysisAsync(points, cancellationToken) }))
             .RequireAuthorization();
+
+        app.MapPost("api/ai/food-storage-analysis", async (
+            IReadOnlyList<VehicleServiceSummaryService.FoodStorageAnalysisItem> items,
+            VehicleServiceSummaryService service,
+            CancellationToken cancellationToken) => Results.Ok(new { analysis = await service.CreateFoodStorageAnalysisAsync(items, cancellationToken) }))
+            .RequireAuthorization();
+
+        app.MapPost("api/ai/food-receipt-analysis", async (
+            IFormFile receipt,
+            VehicleServiceSummaryService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (receipt.Length == 0 || !receipt.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                return Results.BadRequest("Last opp et bilde av kvitteringen.");
+            if (receipt.Length > 10 * 1024 * 1024)
+                return Results.BadRequest("Kvitteringsbildet kan ikke være større enn 10 MB.");
+            await using var stream = receipt.OpenReadStream();
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory, cancellationToken);
+            var analysis = await service.AnalyzeFoodReceiptAsync(memory.ToArray(), receipt.ContentType, cancellationToken);
+            return Results.Ok(new { analysis });
+        }).RequireAuthorization().DisableAntiforgery();
     }
 }

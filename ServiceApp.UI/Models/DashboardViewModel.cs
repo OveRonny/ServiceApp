@@ -96,6 +96,24 @@ public class VehicleSummaryDashboard
 
     [JsonPropertyName("insuranceRemainingKm")]
     public int? InsuranceRemainingKm { get; set; }
+
+    [JsonPropertyName("fuelHistory")]
+    public List<FuelHistoryDashboard> FuelHistory { get; set; } = new();
+}
+
+public class FuelHistoryDashboard
+{
+    [JsonPropertyName("date")]
+    public DateTime Date { get; set; }
+
+    [JsonPropertyName("mileage")]
+    public int Mileage { get; set; }
+
+    [JsonPropertyName("liters")]
+    public decimal Liters { get; set; }
+
+    [JsonPropertyName("litersPerMil")]
+    public decimal? LitersPerMil { get; set; }
 }
 
 public class RecentWatchDashboard

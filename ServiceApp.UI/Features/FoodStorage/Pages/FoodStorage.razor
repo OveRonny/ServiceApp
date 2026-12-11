@@ -1,8 +1,11 @@
 @page "/food-storage"
 @attribute [Authorize]
+@using System.Text.Json
+@using System.Text.Json.Serialization
 @using ServiceApp.UI.Features.FoodStorage.Models
 @using ServiceApp.UI.Features.FoodStorage.Services
 @inject IFoodStorageService FoodStorageService
+@inject IHttpClientFactory HttpFactory
 @using ServiceApp.UI.Features.FoodStorage.Components
 
 <PageTitle>Matlager</PageTitle>
@@ -16,6 +19,33 @@
     </div>
 
 <div class="d-flex flex-wrap gap-2 mb-3"><a class="btn btn-outline-primary" href="/food-recipes">Matretter og oppskrifter</a><a class="btn btn-outline-primary" href="/food-meal-plan">Matplan og manglende varer</a></div>
+    <details class="stock-tool mb-3">
+        <summary><span>📷 Les kvittering med AI</span><small>Ta bilde og få varene hentet ut automatisk</small></summary>
+        <div class="stock-tool-body">
+            <InputFile OnChange="AnalyzeReceiptAsync" accept="image/*" />
+            @if (_receiptLoading)
+            {
+                <p class="mt-2 mb-0">Leser kvitteringen...</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(_receiptAnalysis))
+            {
+                <div class="alert alert-info mt-3 mb-0"><strong>Forslag fra kvitteringen</strong><p class="mb-0 mt-2" style="white-space: pre-wrap">@_receiptAnalysis</p></div>
+            }
+            @if (_receiptItems.Count > 0)
+            {
+                <div class="row g-2 mt-3"><div class="col-md-5"><label class="form-label">Butikk</label><select class="form-select" @bind="_receiptStoreId"><option value="">Velg butikk</option>@foreach (var store in _stores){<option value="@store.Id">@store.Name</option>}</select></div><div class="col-md-7"><div class="form-text mt-md-4">AI foreslår kategori. Du kan kontrollere varene før lagring.</div></div></div>
+                <div class="table-responsive mt-3">
+                    <table class="table table-sm align-middle"><thead><tr><th>Ta med</th><th>Vare</th><th>Antall</th><th>Enhet</th><th>Kategori</th><th>Pris</th></tr></thead><tbody>
+                    @foreach (var item in _receiptItems)
+                    {
+                        <tr><td><InputCheckbox @bind-Value="item.Include" /></td><td><InputText class="form-control form-control-sm" @bind-Value="item.Name" /></td><td><InputNumber class="form-control form-control-sm" @bind-Value="item.Quantity" /></td><td><InputText class="form-control form-control-sm" @bind-Value="item.Unit" /></td><td><InputText class="form-control form-control-sm" @bind-Value="item.Category" /></td><td>@(item.TotalPrice?.ToString("N2") ?? "–") kr</td></tr>
+                    }
+                    </tbody></table>
+                    <button class="btn btn-success" type="button" @onclick="ImportReceiptItemsAsync" disabled="@_receiptImporting">@( _receiptImporting ? "Lagrer..." : "Legg valgte varer på lager")</button>
+                </div>
+            }
+        </div>
+    </details>
     @if (!string.IsNullOrWhiteSpace(errorMessage))
     {
         <div class="alert alert-danger">@errorMessage</div>
@@ -191,10 +221,115 @@
     private bool isLoading = true;
     private bool showOutOfStock;
     private int shoppingListVersion;
+    private bool _receiptLoading;
+    private string? _receiptAnalysis;
+    private List<ReceiptItemDraft> _receiptItems = [];
+    private bool _receiptImporting;
+    private string? _receiptPurchaseDate;
+    private int? _receiptStoreId;
+    private IReadOnlyList<FoodStoreModel> _stores = [];
 
     private bool showMissingPrices;
     private bool isOpeningInventory;
-    protected override async Task OnInitializedAsync() => await ReloadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _stores = await FoodStorageService.GetStoresAsync();
+        await ReloadAsync();
+    }
+
+    private async Task AnalyzeReceiptAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        if (file is null) return;
+        _receiptLoading = true;
+        _receiptAnalysis = null;
+        _receiptItems = [];
+        _receiptPurchaseDate = null;
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            var fileContent = new StreamContent(stream);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
+            content.Add(fileContent, "receipt", file.Name);
+            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsync("api/ai/food-receipt-analysis", content);
+            var responseText = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                _receiptAnalysis = $"Kvitteringen kunne ikke leses. HTTP {(int)response.StatusCode}: {responseText}";
+            }
+            else
+            {
+                try
+                {
+                    var result = JsonSerializer.Deserialize<ReceiptAnalysisResponse>(responseText);
+                    var receiptJson = result?.Analysis?.Trim();
+                    if (receiptJson?.StartsWith("```") == true)
+                    {
+                        receiptJson = receiptJson.Replace("```json", string.Empty, StringComparison.OrdinalIgnoreCase)
+                            .Replace("```", string.Empty, StringComparison.OrdinalIgnoreCase)
+                            .Trim();
+                    }
+                    var parsed = string.IsNullOrWhiteSpace(receiptJson) ? null : JsonSerializer.Deserialize<ReceiptPayload>(receiptJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (parsed?.Items is { Count: > 0 })
+                    {
+                        _receiptItems = parsed.Items.Select(item => new ReceiptItemDraft(item.Name, item.Quantity, item.Unit, item.TotalPrice, item.Category)).ToList();
+                        _receiptPurchaseDate = parsed.PurchaseDate;
+                    }
+                    else
+                        _receiptAnalysis = result?.Analysis ?? "AI-en returnerte ingen tekst.";
+                }
+                catch (JsonException)
+                {
+                    _receiptAnalysis = $"Serveren returnerte ikke gyldig JSON: {responseText}";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _receiptAnalysis = $"Kvitteringen kunne ikke leses: {ex.Message}";
+        }
+        finally
+        {
+            _receiptLoading = false;
+        }
+    }
+
+    private sealed record ReceiptAnalysisResponse([property: JsonPropertyName("analysis")] string? Analysis);
+    private sealed record ReceiptPayload(string? StoreName, string? PurchaseDate, List<ReceiptItem> Items);
+    private sealed record ReceiptItem(string Name, decimal Quantity, string Unit, decimal? TotalPrice, string? Category);
+    private sealed class ReceiptItemDraft(string name, decimal quantity, string unit, decimal? totalPrice, string? category)
+    {
+        public bool Include { get; set; } = true;
+        public string Name { get; set; } = name;
+        public decimal Quantity { get; set; } = quantity;
+        public string Unit { get; set; } = unit;
+        public decimal? TotalPrice { get; set; } = totalPrice;
+        public string? Category { get; set; } = category;
+    }
+
+    private async Task ImportReceiptItemsAsync()
+    {
+        var purchaseDate = DateOnly.TryParse(_receiptPurchaseDate, out var parsedPurchaseDate)
+            ? parsedPurchaseDate
+            : DateOnly.FromDateTime(DateTime.Today);
+        var items = _receiptItems.Where(item => item.Include && !string.IsNullOrWhiteSpace(item.Name) && item.Quantity > 0)
+            .Select(item => new { item.Name, item.Quantity, item.Unit, item.TotalPrice, item.Category, PurchasedDate = purchaseDate })
+            .ToList();
+        if (items.Count == 0) return;
+        _receiptImporting = true;
+        try
+        {
+            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsJsonAsync("api/food-storage/receipt-import", new { FoodStoreId = _receiptStoreId, Items = items });
+            if (response.IsSuccessStatusCode)
+            {
+                _receiptItems = [];
+                await ReloadAsync();
+            }
+            else _receiptAnalysis = $"Varene kunne ikke lagres. HTTP {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}";
+        }
+        finally { _receiptImporting = false; }
+    }
 
     private async Task LookupBarcodeAsync()
     {

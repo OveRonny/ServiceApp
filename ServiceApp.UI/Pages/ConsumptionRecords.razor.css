@@ -106,6 +106,17 @@
     gap: 12px;
 }
 
+/* Kortene er hovedvisningen på både desktop og mobil. */
+.cr-card-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    align-items: start;
+}
+
+.cr-table-fallback {
+    display: none;
+}
+
 .cr-card {
     background: var(--gray-800);
     border: 1px solid var(--border-muted);
@@ -267,6 +278,7 @@
     }
 
     .cr-card-list {
+        display: flex;
         max-height: none !important;
         overflow: visible !important;
         padding-right: 0;

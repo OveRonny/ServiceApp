@@ -88,7 +88,7 @@
     <!-- Mobile cards -->
     @if (consumptionRecords is not null && consumptionRecords.Count > 0)
     {
-        <div class="d-md-none cr-card-list">
+        <div class="cr-card-list">
             @foreach (var record in consumptionRecords)
             {
                 <div class="cr-card">
@@ -131,7 +131,7 @@
         </div>
 
         <!-- Desktop table -->
-        <div class="d-none d-md-block cr-table-wrap">
+        <div class="cr-table-wrap cr-table-fallback">
             <table class="cr-table">
                 <thead>
                     <tr>

@@ -91,6 +91,15 @@ else
                         <div class="compact-vehicle-card">
                             <div class="compact-vehicle-main"><span class="vehicle-dot">🚗</span><div><strong>@vehicle.Make @vehicle.Model</strong><small>@vehicle.LicensePlate</small></div></div>
                             <div class="compact-vehicle-stats"><span><small>Km</small><b>@(vehicle.LatestMileage?.ToString("N0") ?? "–")</b></span><span><small>Siste service</small><b>@(vehicle.LastServiceDate?.ToString("dd.MM.yy") ?? "–")</b></span><span><small>Siste tanking</small><b>@(vehicle.LastFuelLiters?.ToString("F1") ?? "–") L</b></span></div>
+                            @if (vehicle.FuelHistory.Count(point => point.LitersPerMil.HasValue) >= 2)
+                            {
+                                <div class="compact-fuel-chart" title="Forbruk i liter per mil">
+                                    <div><small>Forbruk siste tankinger</small><strong>@vehicle.FuelHistory.LastOrDefault(point => point.LitersPerMil.HasValue)?.LitersPerMil?.ToString("F2") l/mil</strong></div>
+                                    <svg viewBox="0 0 180 42" preserveAspectRatio="none" role="img" aria-label="Forbruk siste tankinger">
+                                        <polyline points="@FuelPolylinePoints(vehicle.FuelHistory)" class="compact-fuel-line" />
+                                    </svg>
+                                </div>
+                            }
                             <div class="compact-vehicle-actions"><NavLink href="@($"consumptionrecords/{vehicle.Id}")">Forbruk</NavLink><NavLink href="@($"servicerecords/{vehicle.Id}")">Service</NavLink></div>
                         </div>
                     }
@@ -445,5 +454,20 @@ else
     {
         var total = FoodInStockCount + FoodOutOfStockCount;
         return total == 0 ? 0 : Math.Clamp((int)Math.Round(value * 100d / total), 4, 100);
+    }
+
+    private static string FuelPolylinePoints(IReadOnlyList<FuelHistoryDashboard> history)
+    {
+        var points = history.Where(point => point.LitersPerMil.HasValue).TakeLast(8).ToList();
+        if (points.Count < 2) return string.Empty;
+        var max = points.Max(point => point.LitersPerMil!.Value);
+        var min = points.Min(point => point.LitersPerMil!.Value);
+        var range = Math.Max(max - min, .05m);
+        return string.Join(" ", points.Select((point, index) =>
+        {
+            var x = index * 180d / (points.Count - 1);
+            var y = 36d - (double)((point.LitersPerMil!.Value - min) / range) * 28d;
+            return $"{x:F0},{y:F0}";
+        }));
     }
 }

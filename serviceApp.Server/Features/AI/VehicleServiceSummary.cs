@@ -35,7 +35,7 @@ public sealed class VehicleServiceSummaryService(
         {
             messages = new object[]
             {
-                new { role = "system", content = "Du hjelper en norsk familie med matlageret. Svar kort og praktisk på norsk med tre deler: varer som bør brukes først, opptil tre middagsforslag basert på lageret, og en kort handleliste for varer som mangler eller er under minimum. Ikke finn på mengder som ikke står i dataene. Si tydelig når data mangler." },
+                new { role = "system", content = "Du hjelper en norsk familie med matlageret. Svar kort og praktisk på norsk med tre deler. Først varer som bør brukes først basert på holdbarhet. Deretter opptil tre konkrete middagsforslag basert på lageret, med kort beskrivelse. Til slutt en handleliste med manglende ingredienser for forslagene. Skill tydelig mellom varer familien har og varer som må kjøpes. Ikke finn på mengder som ikke står i dataene. Si tydelig når data mangler." },
                 new { role = "user", content = JsonSerializer.Serialize(items) }
             },
             temperature = 0.3,

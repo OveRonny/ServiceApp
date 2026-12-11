@@ -1,0 +1,169 @@
+@using Progorb.MealPlanning
+@using ServiceApp.UI.Features.MealPlanning
+@using ServiceApp.UI.Features.FoodStorage.Models
+@using ServiceApp.UI.Features.FoodStorage.Services
+@inject MealPlanningService Meals
+@inject IFoodStorageService Food
+
+@if (error is not null)
+{
+    <p class="text-danger" role="alert">@error</p>
+}
+@if (lists.Count > 0)
+{
+    <section class="meal-lists card card-body mb-3">
+        <h2 class="h5">Handlelister fra matplanen</h2>
+        @foreach (var list in lists)
+        {
+            <details class="meal-list" @key="list.Id">
+                <summary class="meal-list-title">
+                    <span>@list.Name</span>
+                    @if (list.Items.Count > 0)
+                    {
+                        <small>@list.Items.Count(item => item.Bought) / @list.Items.Count kjøpt</small>
+                    }
+                </summary>
+                <div class="meal-list-body">
+                @if (list.Items is { Count: > 0 })
+                {
+                    @if (!Archived)
+                    {
+                        var pricedItems = list.Items.Where(item => !item.Bought && item.EstimatedUnitPrice.HasValue).ToList();
+                        @if (pricedItems.Count > 0)
+                        {
+                            <p class="small text-muted">Anslag for @pricedItems.Count varer med kjent pris: @pricedItems.Sum(item => item.Quantity * item.EstimatedUnitPrice.GetValueOrDefault()).ToString("N2") kr</p>
+                        }
+                        <label class="small">Butikk for prisregistrering
+                            <select class="form-select form-select-sm" disabled="@busy" @bind="storeId">
+                                <option value="">Velg butikk</option>
+                                @foreach (var store in stores)
+                                {
+                                    <option value="@store.Id">@store.Name</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    @foreach (var category in list.Items.Select((item, index) => (item, index))
+                        .GroupBy(entry => entry.item.Category ?? "Ukategorisert").OrderBy(group => group.Key))
+                    {
+                        <h3 class="h6 mt-3 mb-1">@category.Key</h3>
+                        @foreach (var (item, row) in category)
+                        {
+                        <div class="meal-item @(item.Bought ? "meal-item-bought" : "")">
+                            <label class="meal-item-label">
+                                <input type="checkbox" @bind:get="list.Items[row].Bought" @bind:set="(bool value) => value ? Buy(list, row) : Task.CompletedTask"
+                                       disabled="@(busy || Archived || item.Bought)" />
+                                <span>@item.Name</span>
+                            </label>
+                            @if (!item.Bought && !Archived)
+                            {
+                                <input type="number" class="form-control meal-quantity" min="0.001" step="0.001" disabled="@busy"
+                                       aria-label="@($"Kjøpt mengde av {item.Name}")" @bind="quantities[(list.Id, row)]" />
+                                <span class="meal-unit">@item.Unit</span>
+                            }
+                            else
+                            {
+                                <span class="meal-quantity-value">@item.Quantity</span>
+                                <span class="meal-unit">@item.Unit</span>
+                            }
+                        </div>
+                        @if (!item.Bought && !Archived)
+                        {
+                            <details class="meal-price small mb-2">
+                                <summary>@(item.EstimatedUnitPrice is decimal estimate ? $"Sist betalt {estimate:N2} kr/{item.Unit}" : "Legg inn pris")</summary>
+                                <label>Totalpris (kr)
+                                    <input type="number" class="form-control form-control-sm meal-price-input" min="0.01" step="0.01"
+                                           disabled="@busy" @bind="prices[(list.Id, row)]" />
+                                </label>
+                            </details>
+                        }
+                        else if (item.PaidPrice is decimal paid)
+                        {
+                            <p class="meal-price small mb-2">Betalt @paid.ToString("N2") kr</p>
+                        }
+                        }
+                    }
+                }
+                else
+                {
+                    <p class="small text-muted">Lag en ny liste fra matplanen for å få avkrysning på varer.</p>
+                }
+                <div class="meal-list-actions">
+                <details class="meal-ai-notes">
+                    <summary>Vis AI-forslag</summary>
+                    <p>@list.Content.Replace("**", "")</p>
+                </details>
+                @if (!Archived)
+                {
+                    <button class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => Archive(list.Id)">Arkiver</button>
+                }
+                </div>
+                </div>
+            </details>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public bool Archived { get; set; }
+    private List<MealShoppingListDto> lists = [];
+    private string? error;
+    private bool busy;
+    private readonly Dictionary<(int, int), decimal> quantities = [];
+    private readonly Dictionary<(int, int), decimal?> prices = [];
+    private IReadOnlyList<FoodStoreModel> stores = [];
+    private int? storeId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            lists = await Meals.ShoppingLists(Archived);
+            foreach (var list in lists)
+                for (var index = 0; index < list.Items.Count; index++)
+                {
+                    quantities[(list.Id, index)] = list.Items[index].Quantity;
+                    prices[(list.Id, index)] = null;
+                }
+            if (!Archived) stores = await Food.GetStoresAsync();
+        }
+        catch (HttpRequestException) { error = "Kunne ikke hente handlelister fra matplanen."; }
+    }
+
+    private async Task Buy(MealShoppingListDto list, int index)
+    {
+        if (busy || list.Items[index].Bought) return;
+        busy = true;
+        error = null;
+        try
+        {
+            var quantity = quantities[(list.Id, index)];
+            var price = prices[(list.Id, index)];
+            if (price.HasValue && !storeId.HasValue)
+            {
+                error = "Velg butikk for å lagre prisen.";
+                return;
+            }
+            await Meals.BuyShoppingItem(list.Id, index, new(quantity, price, price.HasValue ? storeId : null));
+            list.Items[index] = list.Items[index] with { Bought = true, Quantity = quantity, PaidPrice = price };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            error = "Kunne ikke føre varen til matlageret. Sjekk mengde og enhet, og prøv igjen.";
+        }
+        finally { busy = false; }
+    }
+
+    private async Task Archive(int id)
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await Meals.ArchiveShoppingList(id);
+            lists.RemoveAll(list => list.Id == id);
+        }
+        catch (HttpRequestException) { error = "Kunne ikke arkivere handlelisten."; }
+        finally { busy = false; }
+    }
+}

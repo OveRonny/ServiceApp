@@ -5,6 +5,32 @@ namespace ServiceApp.UI.Features.MealPlanning;
 
 public sealed class MealPlanningService(IHttpClientFactory clients)
 {
+    public async Task<List<MealShoppingListDto>> ShoppingLists(bool archived)
+    {
+        using var http = clients.CreateClient("ApiAuthed");
+        return await http.GetFromJsonAsync<List<MealShoppingListDto>>($"api/meal-planning/shopping-lists?archived={archived}") ?? [];
+    }
+
+    public async Task SaveShoppingList(MealShoppingListInput input)
+    {
+        using var http = clients.CreateClient("ApiAuthed");
+        using var response = await http.PostAsJsonAsync("api/meal-planning/shopping-lists", input);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task ArchiveShoppingList(int id)
+    {
+        using var http = clients.CreateClient("ApiAuthed");
+        using var response = await http.PutAsync($"api/meal-planning/shopping-lists/{id}/archive", null);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task BuyShoppingItem(int id, int index, MealShoppingPurchase purchase)
+    {
+        using var http = clients.CreateClient("ApiAuthed");
+        using var response = await http.PutAsJsonAsync($"api/meal-planning/shopping-lists/{id}/items/{index}", purchase);
+        await Check(response);
+    }
     public async Task<List<RecipeDto>> Recipes()
     {
         using var http = clients.CreateClient("ApiAuthed");

@@ -168,7 +168,16 @@
                 <button class="btn btn-primary" disabled="@(busy || analyzingShoppingList)" @onclick="CreateShoppingListWithAi">✨ @(analyzingShoppingList ? "Lager handleliste…" : "Lag handleliste med AI")</button>
                 <a class="btn btn-outline-primary" href="/food-shopping-list">Åpne handlelister</a>
             </div>
-            @if (!string.IsNullOrWhiteSpace(shoppingListAnalysis)) { <div class="alert alert-info mt-3 mb-0"><strong>AI-handleliste</strong><p class="mb-0 mt-2" style="white-space:pre-wrap">@shoppingListAnalysis</p><button class="btn btn-sm btn-outline-primary mt-2" disabled="@savingShoppingList" @onclick="SaveAiShoppingList">@(savingShoppingList ? "Lagrer…" : "Lagre handleliste")</button></div> }
+            @if (!string.IsNullOrWhiteSpace(shoppingListAnalysis))
+            {
+                <div class="alert alert-info mt-3 mb-0">
+                    <p class="mb-0" style="white-space:pre-wrap">@shoppingListAnalysis</p>
+                    @if (shoppingListName is not null)
+                    {
+                        <button class="btn btn-sm btn-outline-primary mt-2" disabled="@savingShoppingList" @onclick="SaveAiShoppingList">@(savingShoppingList ? "Lagrer…" : "Lagre handleliste")</button>
+                    }
+                </div>
+            }
             @if (savedShoppingLists.Count > 0) { <div class="mt-3"><h3 class="h6">Lagrede AI-handlelister</h3>@foreach (var saved in savedShoppingLists) { <div class="border rounded p-2 mb-2"><strong>@saved.Name</strong><small class="d-block text-muted">@saved.CreatedAt.ToString("dd.MM.yyyy HH:mm")</small><p class="mb-0 mt-1" style="white-space:pre-wrap">@saved.Content</p></div> }</div> }
         </div></section>
     }
@@ -179,6 +188,8 @@
     private bool loading = true, loaded, busy;
     private string? error, notice;
     private string? shoppingListAnalysis;
+    private string? shoppingListName;
+    private List<MealShoppingItem> shoppingItems = [];
     private bool analyzingShoppingList;
     private bool savingShoppingList;
     private List<SavedAiShoppingList> savedShoppingLists = [];
@@ -205,18 +216,31 @@
 
     private async Task CreateShoppingListWithAi()
     {
-        if (analyzingShoppingList) return;
+        if (analyzingShoppingList || savingShoppingList) return;
         analyzingShoppingList = true; shoppingListAnalysis = null;
+        shoppingListName = null;
         try
         {
             var weeks = Math.Clamp(shoppingListWeeks, 1, 4);
-            var plannedMeals = await Meals.Plan(weekStart, weekStart.AddDays(weeks * 7 - 1));
+            var from = weekStart;
+            var to = from.AddDays(weeks * 7 - 1);
+            var plannedMeals = await Meals.Plan(from, to);
             if (plannedMeals.Count == 0) { shoppingListAnalysis = "Det finnes ingen planlagte måltider i dette tidsrommet."; return; }
             var plannedAvailability = AvailabilityForPlan(plannedMeals);
+            shoppingItems = plannedAvailability
+                .Where(item => item.Missing > 0 && item.Unit != "oppskrift")
+                .Select(ToShoppingItem)
+                .ToList();
             var payload = new { weeks, meals = plannedMeals.Select(m => new { m.Date, m.Meal, m.RecipeName, m.Servings }), missing = plannedAvailability.Where(x => x.Missing > 0).Select(x => new { x.Name, x.Missing, x.Unit }) };
             using var response = await HttpFactory.CreateClient("ApiAuthed").PostAsJsonAsync("api/ai/meal-plan-shopping-list", payload);
+            response.EnsureSuccessStatusCode();
             var result = await response.Content.ReadFromJsonAsync<AiAnalysisResponse>();
-            shoppingListAnalysis = response.IsSuccessStatusCode ? result?.Analysis ?? "AI-en returnerte ingen handleliste." : $"Kunne ikke lage handleliste. HTTP {(int)response.StatusCode}.";
+            if (!string.IsNullOrWhiteSpace(result?.Analysis))
+            {
+                shoppingListAnalysis = result.Analysis;
+                shoppingListName = $"Matplan {from:dd.MM.yyyy} – {to:dd.MM.yyyy}";
+            }
+            else shoppingListAnalysis = "AI-en returnerte ingen handleliste.";
         }
         catch (Exception ex) { shoppingListAnalysis = $"Kunne ikke lage handleliste: {ex.Message}"; }
         finally { analyzingShoppingList = false; }
@@ -224,18 +248,35 @@
     private List<IngredientAvailability> AvailabilityForPlan(IEnumerable<MealDto> meals) => MealStockCalculator.Calculate(meals.SelectMany(m =>
         recipes.Where(r => r.Id == m.RecipeId).SelectMany(r => MealStockCalculator.ForRecipe(r, m.Servings))), Inventory);
     private sealed record AiAnalysisResponse(string? Analysis);
+
+    private MealShoppingItem ToShoppingItem(IngredientAvailability item)
+    {
+        var match = stock.FirstOrDefault(entry => string.Equals(entry.Product.Name, item.Name, StringComparison.OrdinalIgnoreCase));
+        var unit = MealStockCalculator.Normalize(item.Unit);
+        decimal? unitPrice = null;
+        if (match?.LatestUnitPrice is decimal price)
+        {
+            var stockUnit = MealStockCalculator.Normalize(match.Unit);
+            if (unit.Unit == stockUnit.Unit)
+                unitPrice = price * unit.Factor / stockUnit.Factor;
+        }
+        return new(item.Name, decimal.Ceiling(item.Missing * 1000) / 1000, item.Unit,
+            Category: match?.Category, EstimatedUnitPrice: unitPrice);
+    }
     private sealed record SavedAiShoppingList(string Name, string Content, DateTime CreatedAt);
 
     private async Task SaveAiShoppingList()
     {
-        if (savingShoppingList || string.IsNullOrWhiteSpace(shoppingListAnalysis)) return;
+        if (savingShoppingList || shoppingListName is null || string.IsNullOrWhiteSpace(shoppingListAnalysis)) return;
         savingShoppingList = true;
+        error = null;
         try
         {
-            savedShoppingLists.Insert(0, new SavedAiShoppingList($"AI-handleliste ({shoppingListWeeks} uke{(shoppingListWeeks == 1 ? "" : "r")})", shoppingListAnalysis, DateTime.Now));
-            await JS.InvokeVoidAsync("localStorage.setItem", SavedShoppingListsKey, JsonSerializer.Serialize(savedShoppingLists));
-            notice = "Handlelisten er lagret på denne enheten.";
+            await Meals.SaveShoppingList(new(shoppingListName, shoppingListAnalysis, shoppingItems));
+            shoppingListName = null;
+            notice = "Handlelisten er lagret under Aktive lister.";
         }
+        catch (HttpRequestException) { error = "Kunne ikke lagre handlelisten. Prøv igjen."; }
         finally { savingShoppingList = false; }
     }
 

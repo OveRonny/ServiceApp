@@ -1,5 +1,11 @@
 namespace Progorb.MealPlanning;
 
+public sealed record MealShoppingItem(string Name, decimal Quantity, string Unit, bool Bought = false,
+    string? Category = null, decimal? EstimatedUnitPrice = null, decimal? PaidPrice = null);
+public sealed record MealShoppingListInput(string Name, string Content, List<MealShoppingItem>? Items = null);
+public sealed record MealShoppingListDto(int Id, string Name, string Content, DateTimeOffset CreatedAt, List<MealShoppingItem> Items);
+public sealed record MealShoppingPurchase(decimal Quantity, decimal? TotalPrice = null, int? StoreId = null);
+
 public sealed class RecipeInput
 {
     public string Name { get; set; } = "";

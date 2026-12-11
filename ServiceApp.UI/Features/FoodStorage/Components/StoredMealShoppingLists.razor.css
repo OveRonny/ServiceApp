@@ -1,0 +1,92 @@
+.meal-lists {
+    padding: clamp(.75rem, 3vw, 1.25rem);
+    gap: .75rem;
+}
+
+.meal-lists h2 { margin: 0; }
+
+.meal-list {
+    border: 1px solid var(--border-muted, #394456);
+    border-radius: .75rem;
+    background: var(--gray-900, #151b28);
+}
+
+.meal-list-title {
+    padding: .8rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+
+.meal-list-title small {
+    color: var(--text-muted, #aebbd0);
+    margin-inline-start: .5rem;
+    white-space: nowrap;
+    font-weight: 400;
+}
+
+.meal-list-body { padding: 0 .75rem .75rem; }
+
+.meal-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 4.5rem minmax(2rem, 3rem);
+    align-items: center;
+    gap: .4rem;
+    min-height: 48px;
+    border-top: 1px solid var(--border-muted, #394456);
+}
+
+.meal-item-label {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.meal-item-label input {
+    width: 1.2rem;
+    height: 1.2rem;
+    flex: none;
+    accent-color: #60a5fa;
+}
+
+.meal-item-bought .meal-item-label span {
+    text-decoration: line-through;
+    color: var(--text-muted, #aebbd0);
+}
+
+.meal-quantity,
+.meal-quantity-value {
+    width: 100%;
+    min-width: 0;
+    padding-inline: .35rem;
+    text-align: center;
+}
+
+.meal-unit {
+    font-size: .8rem;
+    color: var(--text-muted, #aebbd0);
+    overflow-wrap: anywhere;
+}
+
+.meal-list-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .75rem;
+    padding-top: .75rem;
+}
+
+.meal-ai-notes { flex: 1; min-width: 0; }
+.meal-price { margin-inline-start: 1.85rem; color: var(--text-muted, #aebbd0); }
+.meal-price summary { cursor: pointer; }
+.meal-price-input { max-width: 8rem; }
+.meal-ai-notes summary { cursor: pointer; }
+.meal-ai-notes p {
+    margin: .5rem 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

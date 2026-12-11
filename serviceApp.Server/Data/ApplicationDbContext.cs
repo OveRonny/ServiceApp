@@ -6,6 +6,7 @@ namespace serviceApp.Server.Data;
 
 public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 {
+    public DbSet<MealShoppingList> MealShoppingLists => Set<MealShoppingList>();
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly Guid? _familyId;
 

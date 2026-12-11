@@ -257,3 +257,34 @@
 .cr-table tbody tr:hover {
     background: var(--gray-700, #374151);
 }
+
+/* På mobil skal historikken følge selve siden. Den gamle globale regelen
+   med fast høyde og intern scrollbar gjør listen vanskelig å bruke. */
+@media (max-width: 767.98px) {
+    .cr-page {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .cr-card-list {
+        max-height: none !important;
+        overflow: visible !important;
+        padding-right: 0;
+    }
+
+    .cr-card {
+        border-radius: 12px;
+    }
+
+    .cr-card-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cr-card-actions {
+        flex-wrap: wrap;
+    }
+
+    .cr-card-actions button {
+        flex: 1 1 120px;
+    }
+}

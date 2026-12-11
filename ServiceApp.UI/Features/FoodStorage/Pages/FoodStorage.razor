@@ -224,6 +224,7 @@
     private string? _receiptAnalysis;
     private List<ReceiptItemDraft> _receiptItems = [];
     private bool _receiptImporting;
+    private string? _receiptPurchaseDate;
 
     private bool showMissingPrices;
     private bool isOpeningInventory;
@@ -236,6 +237,7 @@
         _receiptLoading = true;
         _receiptAnalysis = null;
         _receiptItems = [];
+        _receiptPurchaseDate = null;
         try
         {
             using var content = new MultipartFormDataContent();
@@ -256,7 +258,10 @@
                     var result = JsonSerializer.Deserialize<ReceiptAnalysisResponse>(responseText);
                     var parsed = result?.Analysis is null ? null : JsonSerializer.Deserialize<ReceiptPayload>(result.Analysis, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                     if (parsed?.Items is { Count: > 0 })
+                    {
                         _receiptItems = parsed.Items.Select(item => new ReceiptItemDraft(item.Name, item.Quantity, item.Unit, item.TotalPrice)).ToList();
+                        _receiptPurchaseDate = parsed.PurchaseDate;
+                    }
                     else
                         _receiptAnalysis = result?.Analysis ?? "AI-en returnerte ingen tekst.";
                 }
@@ -290,8 +295,11 @@
 
     private async Task ImportReceiptItemsAsync()
     {
+        var purchaseDate = DateOnly.TryParse(_receiptPurchaseDate, out var parsedPurchaseDate)
+            ? parsedPurchaseDate
+            : DateOnly.FromDateTime(DateTime.Today);
         var items = _receiptItems.Where(item => item.Include && !string.IsNullOrWhiteSpace(item.Name) && item.Quantity > 0)
-            .Select(item => new { item.Name, item.Quantity, item.Unit, item.TotalPrice, PurchasedDate = DateOnly.FromDateTime(DateTime.Today) })
+            .Select(item => new { item.Name, item.Quantity, item.Unit, item.TotalPrice, PurchasedDate = purchaseDate })
             .ToList();
         if (items.Count == 0) return;
         _receiptImporting = true;

@@ -88,6 +88,22 @@
 .compact-insurance i { display: block; height: 5px; margin: 5px 0 3px; border-radius: 99px; background: var(--gray-700); overflow: hidden; }
 .compact-insurance i b { display: block; height: 100%; border-radius: inherit; background: #34d399; }
 .compact-insurance > small { color: var(--text-muted); font-size: .65rem; }
+.dashboard-family-grid { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 12px; margin-bottom: 22px; }
+.dashboard-family-card { min-width: 0; padding: 14px 16px; border: 1px solid var(--border-muted); border-radius: 12px; background: var(--gray-800); }
+.dashboard-family-card--food { border-top: 3px solid #34d399; }
+.family-card-heading { display: flex; align-items: center; gap: 8px; }
+.family-card-heading > span { font-size: 1.15rem; }
+.family-card-heading div { min-width: 0; flex: 1; }
+.family-card-heading h2 { margin: 0; font-size: .92rem; }
+.family-card-heading small { color: var(--text-muted); font-size: .68rem; }
+.family-card-heading a { color: var(--blue-400); font-size: .7rem; font-weight: 700; text-decoration: none; }
+.family-card-main { display: flex; flex-direction: column; margin: 15px 0 10px; }
+.family-card-main strong { color: #6ee7b7; font-size: 1.35rem; }
+.family-card-main small, .family-card-stats small { color: var(--text-muted); font-size: .68rem; }
+.family-card-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.family-card-stats span { display: flex; flex-direction: column; padding: 8px; border-radius: 7px; background: var(--gray-900); }
+.family-card-stats b { color: var(--text-primary); font-size: 1rem; }
+.family-card-stats--large { margin-top: 24px; }
 
 .dashboard-chart-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 14px; margin-bottom: 22px; }
 .dashboard-chart-grid, .dashboard-section-heading, .stat-grid, .dashboard-lower { display: none; }
@@ -296,7 +312,7 @@
     .dashboard-heading { align-items: stretch; flex-direction: column; }
     .dashboard-quick-actions, .dashboard-action { width: 100%; text-align: center; }
     .dashboard-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .dashboard-content-grid, .dashboard-chart-grid, .dashboard-lower { grid-template-columns: 1fr; }
+    .dashboard-content-grid, .dashboard-family-grid, .dashboard-chart-grid, .dashboard-lower { grid-template-columns: 1fr; }
     .compact-vehicle-list { grid-template-columns: 1fr; }
     .panel-heading-row {
         flex-direction: column;

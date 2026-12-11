@@ -93,6 +93,22 @@ else
             </section>
         </div>
 
+        <div class="dashboard-family-grid">
+            <section class="dashboard-family-card dashboard-family-card--food">
+                <div class="family-card-heading"><span>🥫</span><div><h2>Matlager</h2><small>Rask status</small></div><NavLink href="/food-storage">Åpne</NavLink></div>
+                <div class="family-card-main"><strong>@TotalFoodStockValue.ToString("N2") kr</strong><small>lagerverdi</small></div>
+                <div class="family-card-stats"><span><b>@FoodInStockCount</b><small>på lager</small></span><span><b>@FoodOutOfStockCount</b><small>tomt</small></span><span><b>@FoodBelowMinimumCount</b><small>under min.</small></span></div>
+            </section>
+            <section class="dashboard-family-card">
+                <div class="family-card-heading"><span>🎬</span><div><h2>Filmer</h2><small>Filmoversikt</small></div><NavLink href="/watched-movies">Åpne</NavLink></div>
+                <div class="family-card-stats family-card-stats--large"><span><b>@_data.Movies.TotalWatched</b><small>sett</small></span><span><b>@_data.Movies.TotalInWatchlist</b><small>i liste</small></span><span><b>@_data.Movies.TotalHoursWatched</b><small>timer</small></span></div>
+            </section>
+            <section class="dashboard-family-card">
+                <div class="family-card-heading"><span>📺</span><div><h2>TV-serier</h2><small>Serieoversikt</small></div><NavLink href="/watched-tv-series">Åpne</NavLink></div>
+                <div class="family-card-stats family-card-stats--large"><span><b>@_data.TvSeries.TotalEpisodesWatched</b><small>episoder</small></span><span><b>@_data.TvSeries.TotalSeasonsWatched</b><small>sesonger</small></span><span><b>@_data.TvSeries.TotalInWatchlist</b><small>i liste</small></span></div>
+            </section>
+        </div>
+
         <div class="dashboard-chart-grid">
             <section class="dashboard-mini-panel">
                 <div class="mini-panel-heading"><div><h2>Kilometerstand</h2><p>Siste registrerte verdi per kjøretøy</p></div><span>km</span></div>

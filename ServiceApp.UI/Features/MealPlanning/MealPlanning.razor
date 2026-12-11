@@ -202,6 +202,9 @@
             weekStart = Monday(requestedDate);
             mealInput.Date = requestedDate;
         }
+        var requestedMeal = GetQueryValue("meal");
+        if (mealNames.Contains(requestedMeal, StringComparer.Ordinal))
+            mealInput.Meal = requestedMeal!;
         var recipeTask = Meals.Recipes(); var stockTask = Food.GetStockAsync(); var planTask = Meals.Plan(weekStart, weekStart.AddDays(6));
         await Task.WhenAll(recipeTask, stockTask, planTask);
         recipes = await recipeTask; stock = await stockTask; plan = await planTask;

@@ -110,7 +110,7 @@ else
                 <button class="food-ai-button" type="button" @onclick="AnalyzeFoodStorageAsync" disabled="@_foodAiLoading">✨ @(_foodAiLoading ? "Finner oppskrifter..." : "Finn oppskrifter fra lageret")</button>
                 @if (!string.IsNullOrWhiteSpace(_foodAiAnalysis))
                 {
-                    <div class="food-ai-result"><strong>Oppskrifter for @_foodAiDate.ToString("dddd d. MMMM") (@_foodAiMeal)</strong><p>@_foodAiAnalysis</p><NavLink class="btn btn-sm btn-outline-primary" href="@($"/food-meal-plan?date={_foodAiDate:yyyy-MM-dd}")">Åpne matplan for dagen</NavLink></div>
+                    <div class="food-ai-result"><strong>Oppskrifter for @_foodAiDate.ToString("dddd d. MMMM") (@_foodAiMeal)</strong><p>@_foodAiAnalysis</p><NavLink class="btn btn-sm btn-outline-primary" href="@($"/food-meal-plan?date={_foodAiDate:yyyy-MM-dd}&meal={Uri.EscapeDataString(_foodAiMeal)}")">Åpne matplan for dagen</NavLink></div>
                 }
             </section>
             <section class="dashboard-family-card">

@@ -1,0 +1,48 @@
+@using System.Globalization
+
+<div class="cr-line-chart-wrap">
+    <svg class="cr-line-chart" style="min-width: @(Width)px" viewBox="0 0 @Width 300" role="img" aria-label="@Label">
+        <title>@Label (@Unit)</title>
+        @for (var tick = 0; tick <= 4; tick++)
+        {
+            var y = 245 - tick * 55;
+            <g>
+                <line x1="65" y1="@y" x2="@(Width - 40)" y2="@y" class="cr-chart-axis" />
+                <text x="57" y="@(y + 4)" text-anchor="end" class="cr-chart-axis-label">@(Format(Max * tick / 4))</text>
+            </g>
+        }
+        <line x1="65" y1="25" x2="65" y2="245" class="cr-chart-axis" />
+        <text x="65" y="16" class="cr-chart-axis-label">@Unit</text>
+        <polyline points="@LinePoints" class="cr-chart-line @(IsPrice ? "cr-price-line" : "")" />
+        @for (var index = 0; index < Points.Count; index++)
+        {
+            var point = Points[index];
+            var x = X(index);
+            var y = Y(point.Value);
+            <g>
+                <circle cx="@x" cy="@y" r="4" class="cr-chart-dot">
+                    <title>@($"{point.Label}: {Format(point.Value)} {Unit}")</title>
+                </circle>
+                <text x="@x" y="@(y - 11)" text-anchor="middle" class="cr-chart-value" style="fill: @(IsPrice ? "#fbbf24" : "#93b4ff")">@(Format(point.Value))</text>
+                <text x="@x" y="268" text-anchor="middle" class="cr-chart-axis-label">@(point.Label)</text>
+            </g>
+        }
+    </svg>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<(string Label, decimal Value)> Points { get; set; } = [];
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Unit { get; set; } = "";
+    [Parameter] public bool IsPrice { get; set; }
+
+    private static readonly CultureInfo Norwegian = CultureInfo.GetCultureInfo("nb-NO");
+
+    private int Width => Math.Max(620, 105 + (Points.Count - 1) * 58);
+    private decimal TickStep => IsPrice ? 10m : 0.25m;
+    private decimal Max => Math.Max(1m, decimal.Ceiling(Points.Max(p => p.Value) * 1.08m / (4 * TickStep)) * 4 * TickStep);
+    private int X(int index) => Points.Count == 1 ? Width / 2 : 65 + index * (Width - 105) / (Points.Count - 1);
+    private int Y(decimal value) => (int)Math.Round(245 - value / Max * 220);
+    private string LinePoints => string.Join(" ", Points.Select((point, index) => FormattableString.Invariant($"{X(index)},{Y(point.Value)}")));
+    private static string Format(decimal value) => value.ToString("F2", Norwegian);
+}

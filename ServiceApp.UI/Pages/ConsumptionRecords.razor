@@ -1,5 +1,6 @@
 @page "/consumptionrecords/{vehicleId:int}"
 @inject IConsumptionRecordService ConsumptionRecordService
+@inject IVehicleAiService VehicleAiService
 @inject NavigationManager NavigationManager
 @attribute [Authorize]
 
@@ -27,6 +28,44 @@
         AveragePricePerLiter="summary.AveragePrice"
         AverageDieselConsumption="summary.AvgConsumption" />
 
+    @if (consumptionRecords?.Any(r => CalculateLitersPerMil(r) is not null) == true)
+    {
+        <section class="cr-consumption-chart" aria-label="Dieselforbruk over tid">
+            <div class="cr-chart-header">
+                <div>
+                    <h2>Dieselforbruk over tid</h2>
+                    <p>Liter per mil basert på registrert kjørelengde.</p>
+                </div>
+                <div class="cr-chart-tools">
+                    <span class="cr-chart-badge">Beregnet</span>
+                    <button class="cr-ai-button" type="button" @onclick="AnalyzeConsumptionAsync" disabled="@analyzingConsumption">
+                        ✨ @(analyzingConsumption ? "Analyserer..." : "Analyser med AI")
+                    </button>
+                </div>
+            </div>
+            <DieselLineChart Points="@ChartPointsList" Label="Dieselforbruk per dato" Unit="l/mil" />
+            <div class="cr-chart-data-list">@foreach (var point in ChartPointsList){<span>@point.Label: <strong>@point.Value.ToString("F2") l/mil</strong></span>}</div>
+            <small>AI kan forklare mønstre i grafen i neste steg. Kontroller at kilometerregistreringene er korrekte.</small>
+            @if (!string.IsNullOrWhiteSpace(aiAnalysis))
+            {
+                <div class="cr-ai-analysis"><strong>AI-analyse</strong><p>@aiAnalysis</p></div>
+            }
+        </section>
+    }
+    @if (consumptionRecords?.Any(r => r.DieselPricePerLiter > 0) == true)
+    {
+        <section class="cr-consumption-chart cr-price-chart" aria-label="Dieselpris over tid">
+            <div class="cr-chart-header"><div><h2>Dieselpris over tid</h2><p>Kroner per liter.</p></div><div class="cr-chart-tools"><span class="cr-chart-badge">Beregnet</span><button class="cr-ai-button" type="button" @onclick="AnalyzeDieselPriceAsync" disabled="@analyzingDieselPrice">✨ @(analyzingDieselPrice ? "Analyserer..." : "Analyser med AI")</button></div></div>
+            <DieselLineChart Points="@PriceChartPoints" Label="Dieselpris per dato" Unit="kr/l" IsPrice="true" />
+            <div class="cr-chart-data-list cr-price-data-list">@foreach (var point in PriceChartPoints){<span>@point.Label: <strong>@point.Value.ToString("F2") kr/l</strong></span>}</div>
+            @if (!string.IsNullOrWhiteSpace(dieselPriceAnalysis)){<div class="cr-ai-analysis"><strong>AI-analyse av dieselpris</strong><p>@dieselPriceAnalysis</p></div>}
+        </section>
+    }
+    else if (consumptionRecords.Count > 0)
+    {
+        <div class="cr-chart-empty">Det trengs registrert kjørelengde mellom tankingene før forbruksgrafen kan beregnes.</div>
+    }
+
     <!-- Date filter -->
     <div class="cr-filter-bar">
         <div class="cr-filter-group">
@@ -37,6 +76,7 @@
             <label class="cr-filter-label" for="endDate">Til dato</label>
             <InputDate class="cr-filter-input" id="endDate" @bind-Value="endDate" @bind-Value:after="GetFilteredRecords" />
         </div>
+        <button class="cr-clear-filter" type="button" @onclick="ShowAllRecordsAsync">Vis all historikk</button>
     </div>
 
     <!-- Empty state -->
@@ -140,6 +180,60 @@
 
     private DateTime? startDate = DateTime.UtcNow.AddYears(-1); // Standard: Ett år tilbake
     private DateTime? endDate = DateTime.UtcNow; // Standard: Dagens dato
+    private string? aiAnalysis;
+    private bool analyzingConsumption;
+    private string? dieselPriceAnalysis;
+    private bool analyzingDieselPrice;
+
+    private IEnumerable<(string Label, decimal Value)> ChartPoints => consumptionRecords
+        .Select(record => (Record: record, Value: CalculateLitersPerMil(record)))
+        .Where(x => x.Value is not null)
+        .OrderBy(x => x.Record.Date)
+        .Select(x => (x.Record.Date.ToString("dd.MM"), x.Value!.Value));
+
+    private List<(string Label, decimal Value)> ChartPointsList => ChartPoints.ToList();
+
+    private List<(string Label, decimal Value)> PriceChartPoints => consumptionRecords
+        .Where(record => record.DieselPricePerLiter > 0)
+        .OrderBy(record => record.Date)
+        .Select(record => (record.Date.ToString("dd.MM"), record.DieselPricePerLiter))
+        .ToList();
+
+
+    private async Task AnalyzeConsumptionAsync()
+    {
+        if (analyzingConsumption) return;
+        analyzingConsumption = true;
+        try
+        {
+            var points = ChartPointsList.Select(p => new ConsumptionAnalysisPoint(p.Label, p.Value)).ToList();
+            aiAnalysis = await VehicleAiService.AnalyzeConsumptionAsync(points);
+        }
+        catch (Exception ex)
+        {
+            aiAnalysis = $"Kunne ikke analysere grafen: {ex.Message}";
+        }
+        finally
+        {
+            analyzingConsumption = false;
+        }
+    }
+
+    private async Task AnalyzeDieselPriceAsync()
+    {
+        if (analyzingDieselPrice) return;
+        analyzingDieselPrice = true;
+        try { dieselPriceAnalysis = await VehicleAiService.AnalyzeDieselPriceAsync(PriceChartPoints.Select(p => new DieselPriceAnalysisPoint(p.Label, p.Value)).ToList()); }
+        catch (Exception ex) { dieselPriceAnalysis = $"Kunne ikke analysere dieselpris: {ex.Message}"; }
+        finally { analyzingDieselPrice = false; }
+    }
+
+    private static decimal? CalculateLitersPerMil(ConsumptionRecordModel record)
+    {
+        if (record.DrivenKm is not > 0 || record.DieselAdded <= 0) return null;
+        return record.DieselAdded / (record.DrivenKm.Value / 10m);
+    }
+
 
 
  
@@ -163,5 +257,12 @@
             consumptionRecords = result.Records;
             summary = result.Summary;
         }
+    }
+
+    private async Task ShowAllRecordsAsync()
+    {
+        startDate = null;
+        endDate = null;
+        await GetFilteredRecords();
     }
 }

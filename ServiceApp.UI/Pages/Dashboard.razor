@@ -57,6 +57,39 @@ else
             </div>
         </div>
 
+        <div class="dashboard-chart-grid">
+            <section class="dashboard-mini-panel">
+                <div class="mini-panel-heading"><div><h2>Kilometerstand</h2><p>Siste registrerte verdi per kjøretøy</p></div><span>km</span></div>
+                @if (_data.Vehicles.Summaries.Any(x => x.LatestMileage.HasValue))
+                {
+                    var maxMileage = _data.Vehicles.Summaries.Where(x => x.LatestMileage.HasValue).Max(x => x.LatestMileage!.Value);
+                    <div class="mileage-chart">
+                        @foreach (var vehicle in _data.Vehicles.Summaries.Where(x => x.LatestMileage.HasValue))
+                        {
+                            var height = maxMileage > 0 ? Math.Max(8, vehicle.LatestMileage.GetValueOrDefault() * 100 / maxMileage) : 8;
+                            <div class="mileage-column" title="@vehicle.Make @vehicle.Model: @vehicle.LatestMileage.Value.ToString("N0") km">
+                                <div class="mileage-value">@vehicle.LatestMileage.Value.ToString("N0")</div>
+                                <div class="mileage-bar" style="height:@height%"></div>
+                                <small>@vehicle.Make</small>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="empty-panel-msg">Ingen kilometerdata registrert.</p>
+                }
+            </section>
+            <section class="dashboard-mini-panel">
+                <div class="mini-panel-heading"><div><h2>Matlagerstatus</h2><p>Fordeling av varetyper</p></div><NavLink href="/food-storage">Åpne</NavLink></div>
+                <div class="stock-bars">
+                    <div><span>På lager</span><strong>@FoodInStockCount</strong><i><b style="width:@StockPercent(FoodInStockCount)%"></b></i></div>
+                    <div><span>Under minimum</span><strong>@FoodBelowMinimumCount</strong><i><b class="bar-warning" style="width:@StockPercent(FoodBelowMinimumCount)%"></b></i></div>
+                    <div><span>Tomt</span><strong>@FoodOutOfStockCount</strong><i><b class="bar-danger" style="width:@StockPercent(FoodOutOfStockCount)%"></b></i></div>
+                </div>
+            </section>
+        </div>
+
         <div class="dashboard-section-heading">
             <div><h2>Familieinnhold</h2><p>Film, TV og matlager samlet i samme oversikt.</p></div>
         </div>
@@ -363,4 +396,9 @@ else
     private string LatestServiceDateText => LatestServiceVehicle?.LastServiceDate?.ToString("d. MMM") ?? "Ingen data";
     private string LatestServiceText => LatestServiceVehicle?.LastServiceType ?? "Registrer første service";
     private int DashboardAlertCount => FoodBelowMinimumCount + FoodExpiringSoonCount + FoodFrozenExpiringSoonCount + FoodFrozenExpiredCount;
+    private int StockPercent(int value)
+    {
+        var total = FoodInStockCount + FoodOutOfStockCount;
+        return total == 0 ? 0 : Math.Clamp((int)Math.Round(value * 100d / total), 4, 100);
+    }
 }

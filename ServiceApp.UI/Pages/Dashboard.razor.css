@@ -44,6 +44,35 @@
 .dashboard-section-heading h2 { margin: 0; font-size: 1.15rem; }
 .dashboard-section-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: .85rem; }
 
+.dashboard-chart-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 14px; margin-bottom: 22px; }
+.dashboard-mini-panel { min-height: 190px; padding: 16px 18px; border: 1px solid var(--border-muted); border-radius: 14px; background: var(--gray-800); }
+.mini-panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.mini-panel-heading h2 { margin: 0; font-size: .98rem; }
+.mini-panel-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: .76rem; }
+.mini-panel-heading > span, .mini-panel-heading a { color: var(--blue-400); font-size: .75rem; font-weight: 700; text-decoration: none; }
+.mileage-chart { height: 128px; display: flex; align-items: end; gap: 20px; padding: 14px 8px 0; }
+.mileage-column { height: 100%; min-width: 42px; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 4px; }
+.mileage-column small { color: var(--text-muted); font-size: .7rem; white-space: nowrap; overflow: hidden; max-width: 72px; text-overflow: ellipsis; }
+.mileage-value { color: var(--text-muted); font-size: .68rem; white-space: nowrap; }
+.mileage-bar { width: min(34px, 70%); min-height: 8px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #60a5fa, #2563eb); }
+.stock-bars { display: flex; flex-direction: column; gap: 15px; margin-top: 24px; }
+.stock-bars > div { display: grid; grid-template-columns: 1fr auto; gap: 7px; color: var(--text-muted); font-size: .8rem; }
+.stock-bars strong { color: var(--text-primary); }
+.stock-bars i { grid-column: 1 / -1; display: block; height: 7px; border-radius: 99px; background: var(--gray-700); overflow: hidden; }
+.stock-bars b { display: block; height: 100%; border-radius: inherit; background: #34d399; }
+.stock-bars b.bar-warning { background: #fbbf24; }
+.stock-bars b.bar-danger { background: #f87171; }
+
+.stat-grid { display: none; }
+.dashboard-lower { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, .65fr); align-items: start; gap: 14px; }
+.dashboard-panel { padding: 16px 18px; }
+.vcard-grid { grid-template-columns: 1fr; gap: 9px; }
+.vcard { padding: 12px 14px; gap: 9px; }
+.vcard-stats { gap: 5px; }
+.vcard-actions { padding-top: 3px; }
+.recent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.recent-card img, .recent-card-no-poster { aspect-ratio: 1.4 / 1; }
+
 .dashboard-title {
     font-size: 1.6em;
     font-weight: 800;
@@ -221,6 +250,7 @@
     .dashboard-heading { align-items: stretch; flex-direction: column; }
     .dashboard-quick-actions, .dashboard-action { width: 100%; text-align: center; }
     .dashboard-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dashboard-chart-grid, .dashboard-lower { grid-template-columns: 1fr; }
     .panel-heading-row {
         flex-direction: column;
     }

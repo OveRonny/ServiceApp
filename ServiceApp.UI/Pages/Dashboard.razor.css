@@ -8,6 +8,42 @@
     padding: 8px 0 40px;
 }
 
+.dashboard-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+.dashboard-eyebrow {
+    color: var(--blue-400);
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.dashboard-title { margin: 4px 0 0; }
+.dashboard-intro { margin: 6px 0 0; color: var(--text-muted); }
+.dashboard-quick-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dashboard-action { padding: 9px 12px; border-radius: 9px; background: rgba(59,130,246,.14); border: 1px solid rgba(96,165,250,.35); color: var(--blue-400); text-decoration: none; font-size: .82rem; font-weight: 700; }
+.dashboard-action:hover { background: rgba(59,130,246,.24); text-decoration: none; }
+
+.dashboard-overview-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 28px; }
+.overview-card { min-height: 128px; padding: 17px; border-radius: 14px; border: 1px solid var(--border-muted); background: var(--gray-800); display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-content: center; }
+.overview-icon { grid-row: span 3; font-size: 1.6rem; align-self: start; }
+.overview-label { color: var(--text-muted); font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.overview-card strong { color: var(--text-primary); font-size: 1.45rem; line-height: 1.2; }
+.overview-card small { color: var(--text-muted); font-size: .78rem; }
+.overview-card--blue { border-top: 3px solid #60a5fa; }
+.overview-card--orange { border-top: 3px solid #fb923c; }
+.overview-card--green { border-top: 3px solid #34d399; }
+.overview-card--warning { border-top: 3px solid #fbbf24; background: rgba(120,53,15,.16); }
+.dashboard-section-heading { margin: 4px 0 14px; }
+.dashboard-section-heading h2 { margin: 0; font-size: 1.15rem; }
+.dashboard-section-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: .85rem; }
+
 .dashboard-title {
     font-size: 1.6em;
     font-weight: 800;
@@ -182,6 +218,9 @@
 }
 
 @media (max-width: 767.98px) {
+    .dashboard-heading { align-items: stretch; flex-direction: column; }
+    .dashboard-quick-actions, .dashboard-action { width: 100%; text-align: center; }
+    .dashboard-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .panel-heading-row {
         flex-direction: column;
     }

@@ -18,7 +18,48 @@ else if (_data == null)
 else
 {
     <div class="dashboard-page">
-        <h1 class="dashboard-title">Dashbord</h1>
+        <div class="dashboard-heading">
+            <div>
+                <span class="dashboard-eyebrow">Familieoversikt</span>
+                <h1 class="dashboard-title">Dashbord</h1>
+                <p class="dashboard-intro">Alt det viktigste samlet på ett sted.</p>
+            </div>
+            <div class="dashboard-quick-actions">
+                <NavLink href="/consumptionrecord" class="dashboard-action">⛽ Registrer tanking</NavLink>
+                <NavLink href="/servicerecord" class="dashboard-action">🔧 Registrer service</NavLink>
+            </div>
+        </div>
+
+        <div class="dashboard-overview-grid">
+            <div class="overview-card overview-card--blue">
+                <span class="overview-icon">🚗</span>
+                <span class="overview-label">Kjøretøy</span>
+                <strong>@_data.Vehicles.TotalVehicles</strong>
+                <small>registrerte kjøretøy</small>
+            </div>
+            <div class="overview-card overview-card--orange">
+                <span class="overview-icon">⛽</span>
+                <span class="overview-label">Siste tanking</span>
+                <strong>@LatestFuelDateText</strong>
+                <small>@LatestFuelText</small>
+            </div>
+            <div class="overview-card overview-card--green">
+                <span class="overview-icon">🔧</span>
+                <span class="overview-label">Siste service</span>
+                <strong>@LatestServiceDateText</strong>
+                <small>@LatestServiceText</small>
+            </div>
+            <div class="overview-card @(DashboardAlertCount > 0 ? "overview-card--warning" : "overview-card--green")">
+                <span class="overview-icon">@(DashboardAlertCount > 0 ? "⚠️" : "✓")</span>
+                <span class="overview-label">Varsler</span>
+                <strong>@DashboardAlertCount</strong>
+                <small>@(DashboardAlertCount > 0 ? "krever oppfølging" : "Alt ser bra ut")</small>
+            </div>
+        </div>
+
+        <div class="dashboard-section-heading">
+            <div><h2>Familieinnhold</h2><p>Film, TV og matlager samlet i samme oversikt.</p></div>
+        </div>
 
         <!-- ── STAT CARDS ──────────────────────────────────────────── -->
         <div class="stat-grid">
@@ -306,4 +347,20 @@ else
         x.FrozenDate > DateOnly.FromDateTime(DateTime.Today.AddYears(-2)));
     private int FoodFrozenExpiredCount => ActiveFrozenBatches.Count(x =>
         x.FrozenDate <= DateOnly.FromDateTime(DateTime.Today.AddYears(-2)));
+
+    private VehicleSummaryDashboard? LatestFuelVehicle => _data?.Vehicles.Summaries
+        .Where(x => x.LastFuelDate.HasValue)
+        .OrderByDescending(x => x.LastFuelDate)
+        .FirstOrDefault();
+
+    private VehicleSummaryDashboard? LatestServiceVehicle => _data?.Vehicles.Summaries
+        .Where(x => x.LastServiceDate.HasValue)
+        .OrderByDescending(x => x.LastServiceDate)
+        .FirstOrDefault();
+
+    private string LatestFuelDateText => LatestFuelVehicle?.LastFuelDate?.ToString("d. MMM") ?? "Ingen data";
+    private string LatestFuelText => LatestFuelVehicle?.LastFuelLiters is { } liters ? $"{liters:F1} liter" : "Registrer første tanking";
+    private string LatestServiceDateText => LatestServiceVehicle?.LastServiceDate?.ToString("d. MMM") ?? "Ingen data";
+    private string LatestServiceText => LatestServiceVehicle?.LastServiceType ?? "Registrer første service";
+    private int DashboardAlertCount => FoodBelowMinimumCount + FoodExpiringSoonCount + FoodFrozenExpiringSoonCount + FoodFrozenExpiredCount;
 }

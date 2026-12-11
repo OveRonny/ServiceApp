@@ -98,6 +98,11 @@ else
                 <div class="family-card-heading"><span>🥫</span><div><h2>Matlager</h2><small>Rask status</small></div><NavLink href="/food-storage">Åpne</NavLink></div>
                 <div class="family-card-main"><strong>@TotalFoodStockValue.ToString("N2") kr</strong><small>lagerverdi</small></div>
                 <div class="family-card-stats"><span><b>@FoodInStockCount</b><small>på lager</small></span><span><b>@FoodOutOfStockCount</b><small>tomt</small></span><span><b>@FoodBelowMinimumCount</b><small>under min.</small></span></div>
+                <button class="food-ai-button" type="button" @onclick="AnalyzeFoodStorageAsync" disabled="@_foodAiLoading">✨ @(_foodAiLoading ? "Analyserer..." : "Hjelp meg med matlageret")</button>
+                @if (!string.IsNullOrWhiteSpace(_foodAiAnalysis))
+                {
+                    <div class="food-ai-result"><strong>AI-hjelp</strong><p>@_foodAiAnalysis</p></div>
+                }
             </section>
             <section class="dashboard-family-card">
                 <div class="family-card-heading"><span>🎬</span><div><h2>Filmer</h2><small>Filmoversikt</small></div><NavLink href="/watched-movies">Åpne</NavLink></div>
@@ -380,6 +385,8 @@ else
     private string _errorStatus = "";
     private IReadOnlyList<FoodStockItemModel> _foodStock = [];
     private bool _foodLoading = true;
+    private bool _foodAiLoading;
+    private string? _foodAiAnalysis;
 
     protected override async Task OnInitializedAsync()
     {
@@ -453,6 +460,39 @@ else
         var total = FoodInStockCount + FoodOutOfStockCount;
         return total == 0 ? 0 : Math.Clamp((int)Math.Round(value * 100d / total), 4, 100);
     }
+
+    private async Task AnalyzeFoodStorageAsync()
+    {
+        if (_foodAiLoading || _foodStock.Count == 0) return;
+        _foodAiLoading = true;
+        try
+        {
+            var items = _foodStock.Select(item => new
+            {
+                Name = item.Product.Name,
+                item.Quantity,
+                item.Unit,
+                BestBeforeDate = item.BestBeforeDate?.ToString("yyyy-MM-dd"),
+                item.MinimumQuantity,
+                item.Category
+            });
+            var response = await HttpFactory.CreateClient("ApiAuthed").PostAsJsonAsync("api/ai/food-storage-analysis", items);
+            var result = await response.Content.ReadFromJsonAsync<FoodAiResponse>();
+            _foodAiAnalysis = response.IsSuccessStatusCode
+                ? result?.Analysis ?? "AI-en returnerte ingen analyse."
+                : $"Kunne ikke analysere matlageret. HTTP {(int)response.StatusCode}.";
+        }
+        catch (Exception ex)
+        {
+            _foodAiAnalysis = $"Kunne ikke analysere matlageret: {ex.Message}";
+        }
+        finally
+        {
+            _foodAiLoading = false;
+        }
+    }
+
+    private sealed record FoodAiResponse(string? Analysis);
 
     private static string FuelPolylinePoints(IReadOnlyList<FuelHistoryDashboard> history)
     {

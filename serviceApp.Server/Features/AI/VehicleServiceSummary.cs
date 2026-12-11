@@ -23,6 +23,34 @@ public sealed class VehicleServiceSummaryService(
 {
     public sealed record ConsumptionAnalysisPoint(string Date, decimal LitersPerMil);
     public sealed record DieselPriceAnalysisPoint(string Date, decimal PricePerLiter);
+    public sealed record FoodStorageAnalysisItem(string Name, decimal Quantity, string Unit, string? BestBeforeDate, decimal? MinimumQuantity, string? Category);
+
+    public async Task<string> CreateFoodStorageAnalysisAsync(IReadOnlyList<FoodStorageAnalysisItem> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0) return "Det finnes ikke registrerte matvarer å analysere.";
+        var options = configuration.GetSection("AzureOpenAI").Get<VehicleServiceSummaryOptions>() ?? new();
+        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Deployment) || string.IsNullOrWhiteSpace(options.ApiKey))
+            throw new InvalidOperationException("AzureOpenAI-konfigurasjonen mangler.");
+        var body = new
+        {
+            messages = new object[]
+            {
+                new { role = "system", content = "Du hjelper en norsk familie med matlageret. Svar kort og praktisk på norsk med tre deler: varer som bør brukes først, opptil tre middagsforslag basert på lageret, og en kort handleliste for varer som mangler eller er under minimum. Ikke finn på mengder som ikke står i dataene. Si tydelig når data mangler." },
+                new { role = "user", content = JsonSerializer.Serialize(items) }
+            },
+            temperature = 0.3,
+            max_tokens = 600
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{options.Endpoint.TrimEnd('/')}/openai/deployments/{Uri.EscapeDataString(options.Deployment)}/chat/completions?api-version={Uri.EscapeDataString(options.ApiVersion)}")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("api-key", options.ApiKey);
+        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        return ExtractAssistantContent(response, responseText);
+    }
 
     public async Task<string> CreateDieselPriceAnalysisAsync(IReadOnlyList<DieselPriceAnalysisPoint> points, CancellationToken cancellationToken)
     {
@@ -211,6 +239,12 @@ public sealed class VehicleServiceSummaryEndpoint : IEndpointDefinition
             IReadOnlyList<VehicleServiceSummaryService.DieselPriceAnalysisPoint> points,
             VehicleServiceSummaryService service,
             CancellationToken cancellationToken) => Results.Ok(new { analysis = await service.CreateDieselPriceAnalysisAsync(points, cancellationToken) }))
+            .RequireAuthorization();
+
+        app.MapPost("api/ai/food-storage-analysis", async (
+            IReadOnlyList<VehicleServiceSummaryService.FoodStorageAnalysisItem> items,
+            VehicleServiceSummaryService service,
+            CancellationToken cancellationToken) => Results.Ok(new { analysis = await service.CreateFoodStorageAnalysisAsync(items, cancellationToken) }))
             .RequireAuthorization();
     }
 }

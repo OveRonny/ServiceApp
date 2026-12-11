@@ -104,6 +104,11 @@
 .family-card-stats span { display: flex; flex-direction: column; padding: 8px; border-radius: 7px; background: var(--gray-900); }
 .family-card-stats b { color: var(--text-primary); font-size: 1rem; }
 .family-card-stats--large { margin-top: 24px; }
+.food-ai-button { width: 100%; margin-top: 12px; padding: 8px 10px; border: 0; border-radius: 8px; color: #fff; background: #7c3aed; cursor: pointer; font-size: .75rem; font-weight: 700; }
+.food-ai-button:disabled { opacity: .65; cursor: wait; }
+.food-ai-result { margin-top: 10px; padding: 10px; border-left: 3px solid #7c3aed; border-radius: 7px; background: rgba(124,58,237,.1); }
+.food-ai-result strong { color: #c4b5fd; font-size: .75rem; }
+.food-ai-result p { margin: 4px 0 0; color: var(--text-primary); font-size: .75rem; line-height: 1.45; white-space: pre-wrap; }
 
 .dashboard-chart-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 14px; margin-bottom: 22px; }
 .dashboard-chart-grid, .dashboard-section-heading, .stat-grid, .dashboard-lower { display: none; }

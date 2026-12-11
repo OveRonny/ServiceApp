@@ -629,3 +629,87 @@
 .dashboard-page > .dashboard-lower {
     display: none !important;
 }
+
+/* Små skjermer: behold kortene lesbare uten horisontal scrolling. */
+@media (max-width: 575.98px) {
+    .dashboard-page {
+        padding: 4px 0 1.5rem;
+    }
+
+    .dashboard-heading {
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+
+    .dashboard-title {
+        font-size: 1.35rem;
+        line-height: 1.2;
+    }
+
+    .dashboard-intro {
+        font-size: .84rem;
+    }
+
+    .dashboard-overview-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .overview-card {
+        min-height: auto;
+        padding: 11px 12px;
+        grid-template-columns: auto 1fr;
+    }
+
+    .overview-card strong {
+        font-size: 1.15rem;
+    }
+
+    .dashboard-content-panel,
+    .dashboard-family-card {
+        padding: 12px;
+        border-radius: 12px;
+    }
+
+    .compact-vehicle-card {
+        padding: 11px;
+        gap: 8px;
+    }
+
+    .compact-vehicle-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+    }
+
+    .compact-vehicle-stats span {
+        min-width: 0;
+    }
+
+    .compact-vehicle-stats b {
+        font-size: .72rem;
+        overflow-wrap: anywhere;
+    }
+
+    .compact-vehicle-stats small {
+        font-size: .62rem;
+    }
+
+    .compact-vehicle-actions a {
+        flex: 1;
+        min-width: 0;
+        padding: 7px 5px;
+        text-align: center;
+    }
+
+    .family-card-stats {
+        gap: 4px;
+    }
+
+    .family-card-stats span {
+        padding: 7px 5px;
+    }
+
+    .family-card-stats b {
+        font-size: .9rem;
+    }
+}

@@ -40,6 +40,8 @@
 .stock-adjust-fields > div { flex: 1; min-width: 200px; }
 .stock-adjust-fields label { color: #94a3b8; font-size: .8rem; margin-bottom: .5rem; }
 .stock-adjust-fields ::deep .input-group { min-width: 0 !important; }
+.food-storage-page .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.food-storage-page .table-responsive > .table { min-width: 650px; }
 @media (max-width: 700px) {
     .stock-filters { grid-template-columns: 1fr 1fr; }
     .stock-filters > input { grid-column: 1 / -1; }
@@ -51,4 +53,7 @@
     .stock-adjust > summary span { display: block; float: none; margin: .35rem 0 0 1rem; }
     .stock-tool > summary small { display: block; margin: .35rem 0 0 1rem; }
     .stock-amount strong { font-size: 1.35rem; }
+    .stock-tool > summary { padding: .85rem 1rem; }
+    .stock-tool-body { padding-left: .75rem; padding-right: .75rem; }
+    .stock-filters { gap: .5rem; }
 }

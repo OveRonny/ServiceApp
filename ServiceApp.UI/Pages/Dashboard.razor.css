@@ -65,17 +65,17 @@
 .task-item--danger { border-left: 3px solid #f87171; }
 .task-empty { border-color: rgba(52,211,153,.3); }
 .task-empty > span { color: #34d399; }
-.compact-vehicle-list { display: flex; flex-direction: column; gap: 8px; }
-.compact-vehicle-card { display: grid; grid-template-columns: 1.2fr 1.6fr auto; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 9px; background: var(--gray-900); border: 1px solid var(--border-muted); }
+.compact-vehicle-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.compact-vehicle-card { display: grid; grid-template-columns: 1fr; align-content: start; gap: 10px; padding: 13px 14px; border-radius: 10px; background: var(--gray-900); border: 1px solid var(--border-muted); }
 .compact-vehicle-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .vehicle-dot { font-size: 1.2rem; }
 .compact-vehicle-main div { min-width: 0; display: flex; flex-direction: column; }
 .compact-vehicle-main strong { color: var(--text-primary); font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .compact-vehicle-main small, .compact-vehicle-stats small { color: var(--text-muted); font-size: .68rem; }
-.compact-vehicle-stats { display: flex; justify-content: space-around; gap: 7px; }
+.compact-vehicle-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .compact-vehicle-stats span { display: flex; flex-direction: column; min-width: 0; }
 .compact-vehicle-stats b { color: var(--text-primary); font-size: .76rem; }
-.compact-vehicle-actions { display: flex; gap: 5px; }
+.compact-vehicle-actions { display: flex; gap: 5px; margin-top: auto; }
 .compact-vehicle-actions a { padding: 5px 7px; border-radius: 6px; color: var(--blue-400); background: rgba(59,130,246,.12); font-size: .68rem; font-weight: 700; text-decoration: none; }
 .compact-fuel-chart { grid-column: 1 / -1; padding-top: 7px; border-top: 1px solid var(--border-muted); }
 .compact-fuel-chart > div { display: flex; justify-content: space-between; gap: 8px; color: var(--text-muted); font-size: .68rem; }
@@ -297,8 +297,7 @@
     .dashboard-quick-actions, .dashboard-action { width: 100%; text-align: center; }
     .dashboard-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dashboard-content-grid, .dashboard-chart-grid, .dashboard-lower { grid-template-columns: 1fr; }
-    .compact-vehicle-card { grid-template-columns: 1fr auto; }
-    .compact-vehicle-stats { grid-column: 1 / -1; order: 3; }
+    .compact-vehicle-list { grid-template-columns: 1fr; }
     .panel-heading-row {
         flex-direction: column;
     }

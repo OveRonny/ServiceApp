@@ -622,6 +622,23 @@
     color: #fca5a5;
 }
 
+.food-ai-planning-options {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+    color: var(--text-muted);
+    font-size: .72rem;
+}
+
+.food-ai-planning-options .form-control,
+.food-ai-planning-options .form-select { min-width: 0; }
+
+@media (max-width: 575.98px) {
+    .food-ai-planning-options { grid-template-columns: 1fr 1fr; }
+}
+
 /* Midlertidig tom arbeidsflate for nytt dashboard */
 .dashboard-page > .stat-grid,
 .dashboard-page > .dashboard-chart-grid,

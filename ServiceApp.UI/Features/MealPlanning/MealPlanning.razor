@@ -197,10 +197,24 @@
     }
     private async Task LoadData()
     {
+        if (DateOnly.TryParse(GetQueryValue("date"), out var requestedDate))
+        {
+            weekStart = Monday(requestedDate);
+            mealInput.Date = requestedDate;
+        }
         var recipeTask = Meals.Recipes(); var stockTask = Food.GetStockAsync(); var planTask = Meals.Plan(weekStart, weekStart.AddDays(6));
         await Task.WhenAll(recipeTask, stockTask, planTask);
         recipes = await recipeTask; stock = await stockTask; plan = await planTask;
         if (selected != null) selected = recipes.FirstOrDefault(r => r.Id == selected.Id);
+    }
+    private string? GetQueryValue(string key)
+    {
+        var query = Navigation.ToAbsoluteUri(Navigation.Uri).Query.TrimStart('?');
+        return query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(parts => parts.Length == 2 && parts[0].Equals(key, StringComparison.OrdinalIgnoreCase))
+            .Select(parts => Uri.UnescapeDataString(parts[1]))
+            .FirstOrDefault();
     }
     private async Task Run(Func<Task> action)
     {

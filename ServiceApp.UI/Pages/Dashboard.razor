@@ -99,10 +99,18 @@ else
                 <div class="family-card-main"><strong>@TotalFoodStockValue.ToString("N2") kr</strong><small>lagerverdi</small></div>
                 <div class="family-card-stats"><span><b>@FoodInStockCount</b><small>på lager</small></span><span><b>@FoodOutOfStockCount</b><small>tomt</small></span><span><b>@FoodBelowMinimumCount</b><small>under min.</small></span></div>
                 <button class="food-sample-button" type="button" @onclick="AddFoodSampleDataAsync" disabled="@_foodSampleLoading">@( _foodSampleLoading ? "Legger inn..." : "Legg inn eksempeldata")</button>
+                <div class="food-ai-planning-options">
+                    <label for="food-ai-date">Dag for oppskrift</label>
+                    <InputDate id="food-ai-date" class="form-control form-control-sm" @bind-Value="_foodAiDate" />
+                    <label for="food-ai-meal">Måltid</label>
+                    <select id="food-ai-meal" class="form-select form-select-sm" @bind="_foodAiMeal">
+                        <option>Frokost</option><option>Lunsj</option><option>Middag</option><option>Kveldsmat</option>
+                    </select>
+                </div>
                 <button class="food-ai-button" type="button" @onclick="AnalyzeFoodStorageAsync" disabled="@_foodAiLoading">✨ @(_foodAiLoading ? "Finner oppskrifter..." : "Finn oppskrifter fra lageret")</button>
                 @if (!string.IsNullOrWhiteSpace(_foodAiAnalysis))
                 {
-                    <div class="food-ai-result"><strong>Oppskrifter og handleliste</strong><p>@_foodAiAnalysis</p></div>
+                    <div class="food-ai-result"><strong>Oppskrifter for @_foodAiDate.ToString("dddd d. MMMM") (@_foodAiMeal)</strong><p>@_foodAiAnalysis</p><NavLink class="btn btn-sm btn-outline-primary" href="@($"/food-meal-plan?date={_foodAiDate:yyyy-MM-dd}")">Åpne matplan for dagen</NavLink></div>
                 }
             </section>
             <section class="dashboard-family-card">
@@ -389,6 +397,8 @@ else
     private bool _foodAiLoading;
     private string? _foodAiAnalysis;
     private bool _foodSampleLoading;
+    private DateOnly _foodAiDate = DateOnly.FromDateTime(DateTime.Today);
+    private string _foodAiMeal = "Middag";
 
     protected override async Task OnInitializedAsync()
     {

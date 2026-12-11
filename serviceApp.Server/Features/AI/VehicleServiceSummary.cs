@@ -230,12 +230,18 @@ public sealed class VehicleServiceSummaryService(
 
                     if (content.ValueKind == JsonValueKind.Array)
                     {
-                        var text = string.Join("", content.EnumerateArray()
-                            .Where(item => item.TryGetProperty("text", out _))
-                            .Select(item => item.GetProperty("text").GetString()));
+                        var text = string.Join("", content.EnumerateArray().Select(item =>
+                        {
+                            if (item.TryGetProperty("text", out var textValue)) return textValue.GetString();
+                            if (item.TryGetProperty("output_text", out var outputTextValue)) return outputTextValue.GetString();
+                            return null;
+                        }).Where(value => !string.IsNullOrWhiteSpace(value)));
                         return string.IsNullOrWhiteSpace(text) ? "AI-en returnerte ingen analyse." : text;
                     }
                 }
+
+                if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String)
+                    return $"AI-en kunne ikke lese kvitteringen: {refusal.GetString()}";
             }
         }
         catch (JsonException)

@@ -176,6 +176,17 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
         var familyId = await currentUser.GetFamilyIdAsync(cancellationToken);
         if (familyId is null) return Results.Unauthorized();
         var imported = 0;
+        FoodStore? receiptStore = null;
+        if (items.Any(item => item.TotalPrice is > 0))
+        {
+            receiptStore = await db.FoodStores.SingleOrDefaultAsync(x => x.FamilyId == familyId.Value && x.Name == "Kvittering", cancellationToken);
+            if (receiptStore is null)
+            {
+                receiptStore = new FoodStore { FamilyId = familyId.Value, Name = "Kvittering" };
+                db.FoodStores.Add(receiptStore);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+        }
         foreach (var input in items.Where(x => !string.IsNullOrWhiteSpace(x.Name) && x.Quantity > 0))
         {
             var product = await db.FoodProducts.SingleOrDefaultAsync(x => x.Name == input.Name.Trim(), cancellationToken);
@@ -195,6 +206,19 @@ public sealed class FoodStorageEndpoints : IEndpointDefinition
                 stock.Quantity += input.Quantity;
                 stock.PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today);
                 stock.UpdatedAt = DateTimeOffset.UtcNow;
+            }
+            if (receiptStore is not null && input.TotalPrice is > 0)
+            {
+                db.FoodPurchases.Add(new FoodPurchase
+                {
+                    FamilyId = familyId.Value,
+                    FoodProductId = product.Id,
+                    FoodStoreId = receiptStore.Id,
+                    Quantity = input.Quantity,
+                    Unit = input.Unit,
+                    TotalPrice = input.TotalPrice.Value,
+                    PurchasedDate = input.PurchasedDate ?? DateOnly.FromDateTime(DateTime.Today)
+                });
             }
             imported++;
         }

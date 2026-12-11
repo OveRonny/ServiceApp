@@ -90,7 +90,14 @@ else
                     {
                         <div class="compact-vehicle-card">
                             <div class="compact-vehicle-main"><span class="vehicle-dot">🚗</span><div><strong>@vehicle.Make @vehicle.Model</strong><small>@vehicle.LicensePlate</small></div></div>
-                            <div class="compact-vehicle-stats"><span><small>Km</small><b>@(vehicle.LatestMileage?.ToString("N0") ?? "–")</b></span><span><small>Siste service</small><b>@(vehicle.LastServiceDate?.ToString("dd.MM.yy") ?? "–")</b></span><span><small>Siste tanking</small><b>@(vehicle.LastFuelLiters?.ToString("F1") ?? "–") L</b></span></div>
+                            <div class="compact-vehicle-stats"><span><small>Siste km</small><b>@(vehicle.LatestMileage?.ToString("N0") ?? "–")</b></span><span><small>Siste service</small><b>@(vehicle.LastServiceDate?.ToString("dd.MM.yy") ?? "–")</b></span><span><small>Siste tanking</small><b>@(vehicle.LastFuelLiters?.ToString("F1") ?? "–") L</b></span></div>
+                            @if (vehicle.InsuranceCompany is not null && vehicle.InsuranceAnnualLimit is > 0)
+                            {
+                                var used = vehicle.InsuranceUsedKm ?? 0;
+                                var limit = vehicle.InsuranceAnnualLimit.Value;
+                                var percent = Math.Clamp(used * 100d / limit, 0, 100);
+                                <div class="compact-insurance"><div><small>Forsikring · @vehicle.InsuranceCompany</small><strong>@used.ToString("N0") / @limit.ToString("N0") km</strong></div><i><b style="width:@percent.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)%"></b></i><small>@((vehicle.InsuranceRemainingKm ?? 0).ToString("N0")) km gjenstår</small></div>
+                            }
                             @if (vehicle.FuelHistory.Count(point => point.LitersPerMil.HasValue) >= 2)
                             {
                                 <div class="compact-fuel-chart" title="Forbruk i liter per mil">

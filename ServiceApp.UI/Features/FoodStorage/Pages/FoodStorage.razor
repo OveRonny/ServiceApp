@@ -1,5 +1,6 @@
 @page "/food-storage"
 @attribute [Authorize]
+@using System.Text.Json
 @using ServiceApp.UI.Features.FoodStorage.Models
 @using ServiceApp.UI.Features.FoodStorage.Services
 @inject IFoodStorageService FoodStorageService
@@ -227,10 +228,23 @@
             fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
             content.Add(fileContent, "receipt", file.Name);
             var response = await HttpFactory.CreateClient("ApiAuthed").PostAsync("api/ai/food-receipt-analysis", content);
-            var result = await response.Content.ReadFromJsonAsync<ReceiptAnalysisResponse>();
-            _receiptAnalysis = response.IsSuccessStatusCode
-                ? result?.Analysis ?? "AI-en returnerte ingen tekst."
-                : $"Kvitteringen kunne ikke leses. HTTP {(int)response.StatusCode}.";
+            var responseText = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                _receiptAnalysis = $"Kvitteringen kunne ikke leses. HTTP {(int)response.StatusCode}: {responseText}";
+            }
+            else
+            {
+                try
+                {
+                    var result = JsonSerializer.Deserialize<ReceiptAnalysisResponse>(responseText);
+                    _receiptAnalysis = result?.Analysis ?? "AI-en returnerte ingen tekst.";
+                }
+                catch (JsonException)
+                {
+                    _receiptAnalysis = $"Serveren returnerte ikke gyldig JSON: {responseText}";
+                }
+            }
         }
         catch (Exception ex)
         {

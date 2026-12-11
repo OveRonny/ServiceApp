@@ -256,7 +256,14 @@
                 try
                 {
                     var result = JsonSerializer.Deserialize<ReceiptAnalysisResponse>(responseText);
-                    var parsed = result?.Analysis is null ? null : JsonSerializer.Deserialize<ReceiptPayload>(result.Analysis, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    var receiptJson = result?.Analysis?.Trim();
+                    if (receiptJson?.StartsWith("```") == true)
+                    {
+                        receiptJson = receiptJson.Replace("```json", string.Empty, StringComparison.OrdinalIgnoreCase)
+                            .Replace("```", string.Empty, StringComparison.OrdinalIgnoreCase)
+                            .Trim();
+                    }
+                    var parsed = string.IsNullOrWhiteSpace(receiptJson) ? null : JsonSerializer.Deserialize<ReceiptPayload>(receiptJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                     if (parsed?.Items is { Count: > 0 })
                     {
                         _receiptItems = parsed.Items.Select(item => new ReceiptItemDraft(item.Name, item.Quantity, item.Unit, item.TotalPrice)).ToList();

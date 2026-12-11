@@ -55,7 +55,17 @@ public static class MealStockCalculator
     public static List<IngredientAvailability> Calculate(IEnumerable<IngredientNeed> needs, IEnumerable<StockAmount> stock)
     {
         var inventory = stock.ToList();
-        return needs.Select(n => new { Need = n, Measure = Normalize(n.Unit) })
+        var productsByName = inventory.ToLookup(item => item.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+        return needs.Select(need =>
+            {
+                if (!need.ProductId.HasValue)
+                {
+                    var candidates = productsByName[need.Name.Trim()].Select(item => item.ProductId).Distinct().Take(2).ToArray();
+                    if (candidates.Length == 1)
+                        need = need with { ProductId = candidates[0] };
+                }
+                return new { Need = need, Measure = Normalize(need.Unit) };
+            })
             .GroupBy(n => (n.Need.ProductId, Name: n.Need.ProductId.HasValue ? "" : n.Need.Name.Trim().ToLowerInvariant(), n.Measure.Unit))
             .Select(group =>
             {

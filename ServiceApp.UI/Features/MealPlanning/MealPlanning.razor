@@ -251,7 +251,7 @@
 
     private MealShoppingItem ToShoppingItem(IngredientAvailability item)
     {
-        var match = stock.FirstOrDefault(entry => string.Equals(entry.Product.Name, item.Name, StringComparison.OrdinalIgnoreCase));
+        var match = stock.FirstOrDefault(entry => entry.Product.Id == item.ProductId);
         var unit = MealStockCalculator.Normalize(item.Unit);
         decimal? unitPrice = null;
         if (match?.LatestUnitPrice is decimal price)

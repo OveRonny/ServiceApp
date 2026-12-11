@@ -22,9 +22,15 @@ Equal(200, milk.Missing, "Litres and decilitres");
 var mismatch = MealStockCalculator.Calculate([new(1, "Ris", 2, "pakker")], stock).Single();
 if (!mismatch.UnitMismatch) throw new Exception("Unit mismatch must be explicit");
 Equal(0, mismatch.Available, "Do not convert packages to kilograms");
-var manual = MealStockCalculator.Calculate([new(null, "Ris", 2, "kg")], stock).Single();
-Equal(2000, manual.Missing, "Unlinked ingredient must not match a name automatically");
-if (manual.Linked) throw new Exception("Unlinked ingredient marked as linked");
+var automatic = MealStockCalculator.Calculate([new(null, " ris ", 2, "kg"), new(1, "Ris", 500, "g")], stock).Single();
+Equal(1500, automatic.Missing, "Unique name match combines with linked needs before deducting stock");
+Equal(1, automatic.ProductId ?? 0, "Automatic match keeps the product ID");
+var ambiguous = MealStockCalculator.Calculate([new(null, "Ris", 2, "kg")],
+    stock.Append(new StockAmount(3, "Ris", 1, "kg"))).Single();
+Equal(2000, ambiguous.Missing, "Ambiguous names leave stock untouched");
+var autoMismatch = MealStockCalculator.Calculate([new(null, "melk", 1, "stk")], stock).Single();
+if (!autoMismatch.UnitMismatch || autoMismatch.Available != 0)
+    throw new Exception("Automatic name matching must not convert pieces to litres");
 var mixed = MealStockCalculator.Calculate([new(1, "Ris", .5m, "kg"), new(1, "Ris", 600, "g")], stock).Single();
 Equal(100, mixed.Missing, "Equivalent ingredient units aggregate");
 var empty = MealStockCalculator.Calculate([new(3, "Egg", 2, "stk")], stock).Single();

@@ -103,24 +103,26 @@ else
                 <div class="family-card-main"><strong>@TotalFoodStockValue.ToString("N2") kr</strong><small>lagerverdi</small></div>
                 <div class="family-card-stats"><span><b>@FoodInStockCount</b><small>på lager</small></span><span><b>@FoodOutOfStockCount</b><small>tomt</small></span><span><b>@FoodBelowMinimumCount</b><small>under min.</small></span></div>
                 <button class="food-sample-button" type="button" @onclick="AddFoodSampleDataAsync" disabled="@_foodSampleLoading">@( _foodSampleLoading ? "Legger inn..." : "Legg inn eksempeldata")</button>
-                <div class="food-ai-planning-options">
-                    <label for="food-ai-date">Dag for oppskrift</label>
-                    <InputDate id="food-ai-date" class="form-control form-control-sm" @bind-Value="_foodAiDate" />
-                    <label for="food-ai-meal">Måltid</label>
-                    <select id="food-ai-meal" class="form-select form-select-sm" @bind="_foodAiMeal">
-                        <option>Frokost</option><option>Lunsj</option><option>Middag</option><option>Kveldsmat</option>
-                    </select>
-                </div>
                 <button class="food-ai-button" type="button" @onclick="AnalyzeFoodStorageAsync" disabled="@_foodAiLoading">✨ @(_foodAiLoading ? "Finner oppskrifter..." : "Finn oppskrifter fra lageret")</button>
                 @if (!string.IsNullOrWhiteSpace(_foodAiAnalysis))
                 {
-                    <div class="food-ai-result"><strong>Oppskrifter for @_foodAiDate.ToString("dddd d. MMMM") (@_foodAiMeal)</strong><p>@_foodAiAnalysis</p>
+                    <div class="food-ai-result"><strong>AI-forslag</strong><p>@_foodAiAnalysis</p>
                         @if (AiRecipeOptions.Count > 0)
                         {
-                            <div class="food-ai-options"><strong>Velg ett forslag:</strong>@foreach (var option in AiRecipeOptions)
-                            { <button class="btn btn-sm btn-outline-light" type="button" @onclick="() => ChooseAiRecipeAsync(option)">@option.Number. @option.Name</button> }</div>
+                            <div class="food-ai-options"><strong>Velg dag for hvert forslag:</strong>
+                                @foreach (var option in AiRecipeOptions)
+                                {
+                                    <div class="food-ai-option">
+                                        <span>@option.Number. @option.Name</span>
+                                        <input type="date" value="@GetOptionDate(option.Number).ToString("yyyy-MM-dd")" @onchange="e => SetOptionDate(option.Number, e.Value?.ToString())" />
+                                        <select @onchange="e => SetOptionMeal(option.Number, e.Value?.ToString())">
+                                            @foreach (var meal in _mealNames) { <option selected="@(GetOptionMeal(option.Number) == meal)">@meal</option> }
+                                        </select>
+                                        <button class="btn btn-sm btn-outline-light" type="button" disabled="@_foodAiSaving" @onclick="() => ChooseAiRecipeAsync(option)">Velg</button>
+                                    </div>
+                                }
+                            </div>
                         }
-                        <NavLink class="btn btn-sm btn-outline-primary" href="@($"/food-meal-plan?date={_foodAiDate:yyyy-MM-dd}&meal={Uri.EscapeDataString(_foodAiMeal)}")">Åpne matplan for dagen</NavLink>
                     </div>
                 }
             </section>
@@ -411,7 +413,15 @@ else
     private DateOnly _foodAiDate = DateOnly.FromDateTime(DateTime.Today);
     private string _foodAiMeal = "Middag";
     private bool _foodAiSaving;
+    private readonly string[] _mealNames = ["Frokost", "Lunsj", "Middag", "Kveldsmat"];
+    private readonly Dictionary<int, DateOnly> _optionDates = [];
+    private readonly Dictionary<int, string> _optionMeals = [];
     private List<AiRecipeOption> AiRecipeOptions => ParseAiRecipeOptions(_foodAiAnalysis);
+
+    private DateOnly GetOptionDate(int number) => _optionDates.TryGetValue(number, out var date) ? date : _foodAiDate;
+    private string GetOptionMeal(int number) => _optionMeals.TryGetValue(number, out var meal) ? meal : _foodAiMeal;
+    private void SetOptionDate(int number, string? value) { if (DateOnly.TryParse(value, out var date)) _optionDates[number] = date; }
+    private void SetOptionMeal(int number, string? value) { if (_mealNames.Contains(value, StringComparer.Ordinal)) _optionMeals[number] = value!; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -532,8 +542,10 @@ else
                 Ingredients = new List<IngredientInput>()
             });
             if (recipe is null) throw new InvalidOperationException("Oppskriften ble ikke lagret.");
-            await MealPlanningService.SaveMeal(null, new MealInput { RecipeId = recipe.Id, Date = _foodAiDate, Meal = _foodAiMeal, Servings = 4 });
-            _foodAiAnalysis = $"{option.Name} er lagret og lagt til på {_foodAiDate:dd.MM.yyyy} som {_foodAiMeal.ToLowerInvariant()}.";
+            var date = GetOptionDate(option.Number);
+            var meal = GetOptionMeal(option.Number);
+            await MealPlanningService.SaveMeal(null, new MealInput { RecipeId = recipe.Id, Date = date, Meal = meal, Servings = 4 });
+            _foodAiAnalysis = $"{option.Name} er lagret og lagt til på {date:dd.MM.yyyy} som {meal.ToLowerInvariant()}.";
         }
         catch (Exception ex) { _foodAiAnalysis = $"Kunne ikke legge til oppskriften: {ex.Message}"; }
         finally { _foodAiSaving = false; }
@@ -544,7 +556,7 @@ else
         if (string.IsNullOrWhiteSpace(analysis)) return [];
         var matches = Regex.Matches(analysis, @"(?m)^\s*(\d+)\.\s*\*\*(.+?)\*\*\s*$|(?m)^\s*(\d+)\.\s*\*\*(.+?)\*\*", RegexOptions.Multiline);
         var options = new List<AiRecipeOption>();
-        for (var i = 0; i < matches.Count && options.Count < 5; i++)
+        for (var i = 0; i < matches.Count && options.Count < 3; i++)
         {
             var match = matches[i];
             var number = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[3].Value;
